@@ -9,11 +9,11 @@ binding = "ASSETS"
 # воркер проверяет вход перед отдачей любого файла (фото Сани не утекут по прямой ссылке)
 run_worker_first = true
 
-# База D1 — id получишь командой: npx wrangler d1 create sanya-db
+# База D1 (создана в Cloudflare, таблицы и петиции уже залиты)
 [[d1_databases]]
 binding = "DB"
 database_name = "sanya-db"
-database_id = "ВСТАВЬ_СЮДА_DATABASE_ID"
+database_id = "e7016ee4-a67a-4d33-8e65-8f2e654409b9"
 
 [vars]
 # Client ID из Google Cloud Console (OAuth 2.0 Client, тип Web application)
