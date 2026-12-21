@@ -1,0 +1,25 @@
+name = "anti-sanya"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+
+# Статика (HTML/CSS/JS) из папки public
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# воркер проверяет вход перед отдачей любого файла (фото Сани не утекут по прямой ссылке)
+run_worker_first = true
+
+# База D1 — id получишь командой: npx wrangler d1 create sanya-db
+[[d1_databases]]
+binding = "DB"
+database_name = "sanya-db"
+database_id = "ВСТАВЬ_СЮДА_DATABASE_ID"
+
+[vars]
+# Client ID из Google Cloud Console (OAuth 2.0 Client, тип Web application)
+GOOGLE_CLIENT_ID = "ВСТАВЬ_СЮДА.apps.googleusercontent.com"
+# Кому можно входить: список Gmail через запятую. "*" = пускать всех с Google-аккаунтом.
+ALLOWED_EMAILS = "ВПИШИ_СЮДА_GMAIL_ДРУЗЕЙ_ЧЕРЕЗ_ЗАПЯТУЮ"
+
+# Секреты (НЕ сюда, а командой):
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>АНТИ САНЯ — вход</title>
+<link rel="stylesheet" href="/fonts.css">
+<style>
+  :root { --gold: #f5c542; --red: #ff5a4f; --text: #eef1f5; --text-2: #b4bcc8; --line: rgba(255,255,255,.09); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+    background: radial-gradient(900px 600px at 50% 30%, #1a2a14 0%, #07090c 70%); color: var(--text);
+    font: 500 16px/1.6 Manrope, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .card { width: 100%; max-width: 440px; text-align: center; padding: 34px 30px 28px; border-radius: 20px;
+    background: rgba(12,15,20,.82); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  .logo { font: 900 30px Unbounded, "Arial Black", sans-serif; letter-spacing: -.01em; margin: 0 0 6px; }
+  .logo span { color: var(--red); }
+  .over { font: 800 12px Manrope, sans-serif; letter-spacing: .24em; color: var(--gold); margin: 0 0 18px; }
+  p { color: var(--text-2); margin: 0 0 22px; }
+  a.btn { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 15px 20px; border-radius: 14px;
+    text-decoration: none; font: 800 16px Manrope, sans-serif; color: #1d1402;
+    background: linear-gradient(180deg, #ffd86b, #f0b429); box-shadow: 0 10px 30px rgba(245,180,41,.3); }
+  a.btn:hover { filter: brightness(1.06); }
+  .err { color: #ffd0cc; background: rgba(255,90,79,.12); border: 1px solid rgba(255,90,79,.35); border-radius: 12px; padding: 10px 12px; font-weight: 700; font-size: 14px; }
+  .q { margin-top: 20px; font: 400 13.5px "JetBrains Mono", monospace; color: #9be36b; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="over">ЗАКРЫТЫЙ КЛУБ</div>
+    <div class="logo"><span>АНТИ</span> САНЯ</div>
+    <p>Народное движение против пика Сларка.<br>Вход только для своих — по Gmail из списка.</p>
+    <p id="msg" class="err" hidden></p>
+    <a class="btn" href="/auth/login">Войти через Google</a>
+    <div class="q">&gt;если ты Саня — тебе туда не надо</div>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search), m = document.getElementById("msg");
+  if (q.get("denied")) { m.textContent = "Тебя нет в списке. Попроси своих добавить твой Gmail."; m.hidden = false; }
+  else if (q.get("err")) { m.textContent = "Вход не сработал. Наверное, Саня опять что-то смыл. Попробуй ещё раз."; m.hidden = false; }
+</script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>АНТИ САНЯ — петиция против пика Сларка</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== КАРТА-ФОН ===== -->
+<div id="mapwrap" aria-hidden="false">
+  <div id="map3d"></div>
+  <svg id="map" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="fog" cx="50%" cy="50%" r="70%">
+        <stop offset=".6" stop-color="#000" stop-opacity="0"/>
+        <stop offset="1" stop-color="#000" stop-opacity=".55"/>
+      </radialGradient>
+      <filter id="blur30" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter>
+      <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.5"/></filter>
+    </defs>
+
+    <!-- рисованная подложка: tools/gen_map.py -->
+    <image href="map-terrain.jpg" x="0" y="0" width="1600" height="1000" preserveAspectRatio="none"/>
+
+    <!-- геометрия для анимаций (невидимая) -->
+    <path id="river" d="M -40 110 C 260 260, 520 380, 800 500 S 1330 720, 1640 900" fill="none" stroke="none"/>
+    <path d="M -40 110 C 260 260, 520 380, 800 500 S 1330 720, 1640 900"
+          fill="none" stroke="#bfe9f7" stroke-width="1.5" stroke-dasharray="10 30" opacity=".35">
+      <animate attributeName="stroke-dashoffset" from="0" to="-80" dur="3s" repeatCount="indefinite"/>
+    </path>
+    <g fill="none" stroke="none">
+      <polyline id="lane-top" points="150,850 150,150 1430,130"/>
+      <polyline id="lane-mid" points="210,820 1400,170"/>
+      <polyline id="lane-bot" points="210,880 1460,870 1470,190"/>
+    </g>
+
+    <g id="decor"></g>
+    <g id="disco"></g>
+    <g id="labels"></g>
+    <g id="sky"></g>
+    <rect width="1600" height="1000" fill="url(#fog)" pointer-events="none"/>
+    <g id="pins"></g>
+    <g id="flyers"></g>
+  </svg>
+</div>
+
+<div id="map-tip" class="map-tip" hidden></div>
+<div id="map-hud" class="map-hud" hidden>
+  <button id="zin" title="Приблизить">＋</button>
+  <button id="zout" title="Отдалить">－</button>
+  <button id="zrot" title="Автовращение">⟳</button>
+  <span>тяни мышкой — крути карту</span>
+</div>
+
+<!-- ===== ВЕРХНЯЯ ПАНЕЛЬ ===== -->
+<header class="topbar">
+  <a class="logo" href="#top"><span>АНТИ</span> САНЯ</a>
+  <nav>
+    <a href="#dossier-sec">Досье</a>
+    <a href="#polls-sec">Голосования</a>
+    <a href="#pet-sec">Петиции</a>
+  </nav>
+  <div id="authbar">…</div>
+</header>
+
+
+<main>
+  <!-- HERO -->
+  <section class="hero" id="top">
+    <div class="hero-card panel">
+      <div class="hero-face"><img src="faces/sanya-glasses.png" alt="Саня"><span class="dwi">DEAL WITH IT</span></div>
+      <div class="over">ГЛАВНАЯ ПЕТИЦИЯ</div>
+      <h1>Запретить Сане пикать Сларка</h1>
+      <p class="lead">Сларк вымирает каждый раз, когда Саня нажимает «Pick». Требуем занести Сларка в Красную книгу, а Valve — блокировать кнопку пика, если Гарри Луддини в радиусе 50 км.</p>
+      <div class="feat">
+        <div class="feat-top"><b id="feat-count">0</b><span>из <i id="feat-goal">50</i> подписей</span><em id="feat-left"></em></div>
+        <div class="progress big"><div id="feat-bar" style="width:0%"></div></div>
+      </div>
+      <button class="btn gold xl" id="feat-sign">✍️ Подписать петицию</button>
+      <div class="hero-foot">
+        <span class="chip">🏆 ТОП-1 НЕКР БЕЛОЙ ЦЕРКВИ</span>
+        <span class="chip">⏱ до аквадискотеки <b class="timer" id="aqua">09:00</b></span>
+        <a class="chip link" href="#polls-sec">🗳 Голосования ↓</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="notice" class="notice panel" hidden></div>
+
+  <!-- ДОСЬЕ -->
+  <section class="sec" id="dossier-sec">
+    <h2 data-over="ДОСЬЕ">Пик Сани</h2>
+    <div class="panel herocard">
+      <div class="hc-top">
+        <img class="hc-portrait" src="faces/sanya.png" alt="Саня">
+        <div class="hc-info">
+          <h3 class="meme">САНЯ</h3>
+          <div class="meta">Атрибут: <b>Влажность</b> · Роль: <b>Кормушка</b> · Сложность: <b>★☆☆</b></div>
+          <div class="hc-stat"><span>Сила</span><div class="sbar"><div style="width:6%"></div></div><b>2</b></div>
+          <div class="hc-stat"><span>Ловкость (в туалете)</span><div class="sbar"><div style="width:99%"></div></div><b>99</b></div>
+          <div class="hc-stat"><span>Интеллект</span><div class="sbar"><div style="width:0%"></div></div><b>NaN</b></div>
+          <div class="hc-stat"><span>Время жизни на линии</span><div class="sbar"><div style="width:15%"></div></div><b>9:00</b></div>
+        </div>
+      </div>
+      <div class="hero-cards">
+        <figure><img src="art/slark.webp" alt=""><figcaption><b>Саня-Сларк</b><span>Пикает каждую игру. Умирает строго на 9-й минуте, на аквадискотеке.</span></figcaption></figure>
+        <figure><img src="art/am.webp" alt=""><figcaption><b>Саня-Антимаг</b><span>Фармит лес 40 минут. Приходит, когда трон уже упал. «Я же сплитпушил».</span></figcaption></figure>
+        <figure><img src="art/storm.webp" alt=""><figcaption><b>Саня-Шторм</b><span>Залетает в пятерых. Мана кончилась ещё в фонтане. Вылетает в таверну.</span></figcaption></figure>
+        <figure><img src="art/bh.webp" alt=""><figcaption><b>Саня-Баунти</b><span>Ставит Трек на самого себя. Всё золото за его голову уходит врагам.</span></figcaption></figure>
+      </div>
+      <div class="warcry">«За детей Вильнюса!»</div>
+      <p class="hc-lore greentext"><span class="q">&gt;лор: родился в фонтане, вырос в туалете, умер на 9-й минуте. Много раз.</span></p>
+    </div>
+  </section>
+
+  <!-- ГОЛОСОВАНИЯ -->
+  <section class="sec" id="polls-sec">
+    <h2 data-over="ГОЛОСОВАНИЕ">Народный референдум</h2>
+    <div id="polls"><div class="panel locked">🔒 Войди через Google, чтобы голосовать. Аноним без аккаунта — это просто Саня.</div></div>
+  </section>
+
+  <!-- ПЕТИЦИИ -->
+  <section class="sec" id="pet-sec">
+    <h2 data-over="ПЕТИЦИИ">Требования к Сане</h2>
+    <div id="petitions"><div class="panel locked">🔒 Войди, чтобы подписывать петиции против Сани.</div></div>
+
+    <div id="newpet" class="panel" hidden>
+      <h3>Вынести свою петицию</h3>
+      <form id="petform">
+        <input name="title" maxlength="120" placeholder="Требуем, чтобы Саня…" required>
+        <textarea name="body" maxlength="2000" rows="4" placeholder="Обоснование для Valve, ООН и мамы Сани" required></textarea>
+        <button class="btn gold" type="submit">На суд анонимусов</button>
+      </form>
+    </div>
+  </section>
+
+  <footer class="panel">
+    Все персонажи вымышлены. Совпадения с реальным Саней случайны и остаются на его совести.<br>
+    <span class="green">&gt;сажа</span>
+  </footer>
+</main>
+
+<!-- модалка для меток карты -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-box panel">
+    <button class="close" id="modal-close" aria-label="Закрыть">✕</button>
+    <img class="modal-face" id="modal-face" alt="" hidden>
+    <div class="modal-icon" id="modal-icon"></div>
+    <h3 class="meme" id="modal-title"></h3>
+    <div id="modal-body" class="greentext"></div>
+  </div>
+</div>
+
+<div class="ticker"><span class="tick-label">НОВОСТИ</span><div class="tick-track"><div class="ticker-inner" id="ticker"></div></div></div>
+<script src="map.js"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/" } }</script>
+<script type="module" src="map3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
