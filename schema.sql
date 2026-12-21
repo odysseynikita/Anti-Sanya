@@ -48,3 +48,7 @@ CREATE TABLE IF NOT EXISTS signatures (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (petition_id, user_id)
 );
+
+-- Telegram-бот: кому слать уведомления и служебное состояние (очередь, время последней отправки)
+CREATE TABLE IF NOT EXISTS tg_subscribers (chat_id INTEGER PRIMARY KEY, name TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS tg_state (k TEXT PRIMARY KEY, v TEXT);

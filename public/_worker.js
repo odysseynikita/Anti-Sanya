@@ -1,4 +1,5 @@
 // АНТИ САНЯ — бэкенд (Cloudflare Pages, режим _worker.js).
+// Telegram: при каждой подписи петиции против Сларка бот пишет подписчикам (Сане); при накрутке — одно сообщение в минуту. Токен бота — секрет TG_BOT_TOKEN.
 // Сайт открыт всем по ссылке. Голосовать и подписывать можно без входа:
 // каждое устройство получает анонимный id (cookie) и голосует один раз.
 // Статика берётся из этого репозитория на GitHub (raw), поэтому правки в public/ попадают на сайт сами.
@@ -124,11 +125,114 @@ function build() {
     await env.DB.prepare("INSERT OR IGNORE INTO signatures (petition_id, user_id, created_at) VALUES (?, ?, ?)").bind(row.id, user.id, Date.now()).run();
     return json({ ok: true, id: row.id });
   }
-  async function sign(env, user, petitionId) {
+  async function sign(env, ctx, user, petitionId) {
     const p = await env.DB.prepare("SELECT id FROM petitions WHERE id = ?").bind(petitionId).first();
     if (!p) return json({ error: "Петиция утонула." }, 404);
-    await env.DB.prepare("INSERT OR IGNORE INTO signatures (petition_id, user_id, created_at) VALUES (?, ?, ?)").bind(petitionId, user.id, Date.now()).run();
+    const r = await env.DB.prepare("INSERT OR IGNORE INTO signatures (petition_id, user_id, created_at) VALUES (?, ?, ?)").bind(petitionId, user.id, Date.now()).run();
+    if (r.meta && r.meta.changes > 0) ctx.waitUntil(queueSignature(env, petitionId).catch((e) => console.error("tg", e)));
     return json({ ok: true });
+  }
+
+
+  // ---------- Telegram: сообщения Сане о новых подписях ----------
+  const SITE = "https://antisanya.pages.dev";
+  const TG_WINDOW = 60 * 1000; // обычные подписи — каждая отдельно; при накрутке — одно сообщение в минуту
+  const SLARK_PETITION = 1; // «Запретить Сане пикать Сларка»
+  function plural(n, a, b, c) {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return a;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return b;
+    return c;
+  }
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  async function tgSecret(env) { return (await sha("tg:" + env.TG_BOT_TOKEN)).slice(0, 32); }
+  async function tg(env, method, payload) {
+    const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/" + method, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+    });
+    return r.json();
+  }
+  async function getState(env, k) { const r = await env.DB.prepare("SELECT v FROM tg_state WHERE k = ?").bind(k).first(); return r ? r.v : null; }
+  async function setState(env, k, v) { await env.DB.prepare("INSERT INTO tg_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v).run(); }
+
+  function messageFor(rows, pending) {
+    const r = rows[0], n = pending[r.id], S = r.sig, G = r.goal, left = Math.max(0, G - S);
+    let text;
+    if (S >= G) {
+      text = "✅ " + S + " из " + G + "! Петиция «Запретить Сане пикать Сларка» ПРИНЯТА. Саня, удаляй Сларка из избранного. Никита проконтролирует.";
+    } else if (n > 1) {
+      text = "🐟 Сларк-флешмоб! За минуту запрет твоего пика подписали ещё " + n + " " + plural(n, "человек", "человека", "человек") + ". Уже " + S + " из " + G + ". — Никита";
+    } else {
+      text = pick([
+        "🐟 Сларк плачет от счастья: ещё кто-то подписал запрет твоего пика. Подписей: " + S + "/" + G + ". Никита передаёт: «сдай ключи от Сларка».",
+        "🚨 ТРЕВОГА! Ещё один гражданин требует забрать у тебя Сларка. " + S + " из " + G + ". Valve уже в курсе. — Никита",
+        "🤡 Пуп-пуп! Клоунская почта: запрет пика Сларка +1. Счёт " + S + "/" + G + ". Аквадискотека отменяется.",
+        "📜 Никита докладывает: под запретом твоего Сларка уже " + S + " " + plural(S, "подпись", "подписи", "подписей") + ". Ещё " + left + " — и кнопка Pick для тебя станет серой.",
+        "🪦 На кладбище Сларков минута молчания: уже " + S + " " + plural(S, "человек подписал", "человека подписали", "человек подписали") + ", чтобы новых могил не было. — Никита",
+        "🧻 Герасим, всплывай: ещё одна подпись против твоего Сларка. " + S + "/" + G + ". Утопить её не получится.",
+        "🎩 Гарри Луддини, фокус не удался: подпись не исчезла. Запрет Сларка — " + S + "/" + G + ". ЗА ДЕТЕЙ ВИЛЬНЮСА!",
+        "⏱ 9:00, Саня. Пока ты шёл на аквадискотеку, ещё кто-то подписал запрет Сларка. " + S + "/" + G + ".",
+      ]);
+    }
+    return text + "\n\n" + SITE;
+  }
+  async function flushTelegram(env) {
+    if (!env.TG_BOT_TOKEN) return;
+    const last = Number((await getState(env, "last_sent")) || 0);
+    if (Date.now() - last < TG_WINDOW) return;
+    const pending = JSON.parse((await getState(env, "pending")) || "{}");
+    const ids = Object.keys(pending).map(Number);
+    if (!ids.length) return;
+    const subs = (await env.DB.prepare("SELECT chat_id FROM tg_subscribers").all()).results;
+    if (!subs.length) return; // копим, пока Саня не нажмёт Start
+    await setState(env, "last_sent", String(Date.now()));
+    await setState(env, "pending", "{}");
+    const rows = [];
+    for (const id of ids) {
+      const r = await env.DB.prepare("SELECT p.id, p.title, p.goal, (SELECT COUNT(*) FROM signatures s WHERE s.petition_id = p.id) AS sig FROM petitions p WHERE p.id = ?").bind(id).first();
+      if (r) rows.push(r);
+    }
+    if (!rows.length) return;
+    const text = messageFor(rows, pending);
+    for (const s of subs) {
+      const res = await tg(env, "sendMessage", { chat_id: s.chat_id, text, disable_web_page_preview: true });
+      if (!res.ok && res.error_code === 403) await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(s.chat_id).run();
+    }
+  }
+  async function queueSignature(env, petitionId) {
+    if (!env.TG_BOT_TOKEN || petitionId !== SLARK_PETITION) return;
+    const pending = JSON.parse((await getState(env, "pending")) || "{}");
+    pending[petitionId] = (pending[petitionId] || 0) + 1;
+    await setState(env, "pending", JSON.stringify(pending));
+    await flushTelegram(env);
+  }
+  async function tgWebhook(req, env) {
+    if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
+    if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
+    const upd = await req.json().catch(() => ({}));
+    const msg = upd.message;
+    if (!msg || !msg.chat) return json({ ok: true });
+    const chat = msg.chat.id, text = String(msg.text || "");
+    let reply;
+    if (text.startsWith("/start")) {
+      await env.DB.prepare("INSERT INTO tg_subscribers (chat_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO NOTHING")
+        .bind(chat, (msg.from && msg.from.first_name) || "", Date.now()).run();
+      reply = "🤡 Привет! Это почта сайта «АНТИ САНЯ» от Никиты.\nКаждый раз, когда кто-то подписывает запрет твоего пика Сларка, я сообщу 🐟\nНе хочешь получать — отправь /stop.\n\n" + SITE;
+    } else if (text.startsWith("/stop")) {
+      await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(chat).run();
+      reply = "Ок, больше не пишу. Сларк грустит 🐟\nВернуться: /start";
+    } else {
+      reply = "Я только передаю новости с сайта 🤡\n/stop — отписаться\n" + SITE;
+    }
+    await tg(env, "sendMessage", { chat_id: chat, text: reply, disable_web_page_preview: true });
+    return json({ ok: true });
+  }
+  async function tgSetup(env, url) {
+    if (!env.TG_BOT_TOKEN) return json({ ok: false, error: "TG_BOT_TOKEN не задан" }, 503);
+    const me = await tg(env, "getMe", {});
+    const hook = await tg(env, "setWebhook", { url: url.origin + "/tg/webhook", secret_token: await tgSecret(env), allowed_updates: ["message"], drop_pending_updates: true });
+    const subs = await env.DB.prepare("SELECT COUNT(*) AS n FROM tg_subscribers").first();
+    return json({ ok: !!(me.ok && hook.ok), bot: me.result ? "@" + me.result.username : null, webhook: hook.description || null, subscribers: subs.n });
   }
 
   // ---------- роутер ----------
@@ -137,6 +241,8 @@ function build() {
       const url = new URL(req.url);
       const path = url.pathname;
       try {
+        if (path === "/tg/webhook" && req.method === "POST") return tgWebhook(req, env);
+        if (path === "/tg/setup") return tgSetup(env, url);
         if (!path.startsWith("/api/")) return serveStatic(req, env, ctx, url);
         if (req.method !== "GET" && !sameOrigin(req, url)) return json({ error: "Чужой сайт. Не балуйся." }, 403);
         const user = await getUser(req, env);
@@ -144,13 +250,13 @@ function build() {
         if (req.method === "GET") {
           if (path === "/api/me") return json({ user });
           if (path === "/api/polls") return listPolls(env, user);
-          if (path === "/api/petitions") return listPetitions(env, user);
+          if (path === "/api/petitions") { ctx.waitUntil(flushTelegram(env).catch(() => {})); return listPetitions(env, user); }
         }
         if (req.method === "POST") {
           let m = path.match(/^\/api\/polls\/(\d+)\/vote$/);
           if (m) return write(req, env, (u) => vote(req, env, u, Number(m[1])));
           m = path.match(/^\/api\/petitions\/(\d+)\/sign$/);
-          if (m) return write(req, env, (u) => sign(env, u, Number(m[1])));
+          if (m) return write(req, env, (u) => sign(env, ctx, u, Number(m[1])));
           if (path === "/api/petitions") return write(req, env, (u) => createPetition(req, env, u));
         }
         return json({ error: "404, как и скилл Сани" }, 404);
