@@ -67,8 +67,16 @@ window.openMeme = (p) => {
       ? `<div class="q">${esc(line)}</div>` : `<div>${esc(line)}</div>`))
     .join("");
   $("#modal").hidden = false;
+  // аквадискотека — с музыкой
+  const mb = $("#modal-music");
+  mb.hidden = p.id !== "aqua";
+  if (p.id === "aqua" && window.aquaMusic) { aquaMusic.start(); mb.textContent = "🔇 Выключить музыку"; }
 };
-const closeModal = () => ($("#modal").hidden = true);
+$("#modal-music").onclick = () => {
+  aquaMusic.toggle();
+  $("#modal-music").textContent = aquaMusic.playing ? "🔇 Выключить музыку" : "🔊 Включить музыку";
+};
+const closeModal = () => { $("#modal").hidden = true; if (window.aquaMusic) aquaMusic.stop(); };
 $("#modal-close").onclick = closeModal;
 $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });

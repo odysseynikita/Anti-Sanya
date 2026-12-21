@@ -543,9 +543,15 @@ sign(1320, 830, "ЗА ДЕТЕЙ ВИЛЬНЮСА →");
     const holder = new THREE.Group(); holder.rotation.y = (i / 10) * Math.PI * 2; holder.add(cone); beams.add(holder);
   }
   const lights = colors.slice(0, 3).map((c) => { const l = new THREE.PointLight(c, 120, 40); g.add(l); return l; });
+  // когда играет музыка аквадискотеки — шар и лучи крутятся быстрее, свет ярче
+  let spin = 0, last = 0, boost = 1;
   anims.push((t) => {
-    ball.rotation.y = t * .8; beams.rotation.y = -t * .7;
-    lights.forEach((l, i) => l.position.set(Math.cos(t * 1.3 + i * 2.1) * 9, 4, Math.sin(t * 1.3 + i * 2.1) * 9));
+    const party = window.aquaMusic && aquaMusic.playing;
+    boost += ((party ? 3.2 : 1) - boost) * .05;
+    spin += (t - last) * boost; last = t;
+    ball.rotation.y = spin * .8; beams.rotation.y = -spin * .7;
+    beams.children.forEach((h) => (h.children[0].material.opacity = party ? .3 : .16));
+    lights.forEach((l, i) => { l.position.set(Math.cos(spin * 1.3 + i * 2.1) * 9, 4, Math.sin(spin * 1.3 + i * 2.1) * 9); l.intensity = party ? 260 : 120; });
   });
 }
 // враги танцуют вокруг Сани-Сларка

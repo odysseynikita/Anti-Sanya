@@ -296,3 +296,5 @@ footer { margin-bottom: 70px; }
 #gbtn { display: flex; justify-content: center; min-height: 44px; }
 
 .chip.anon { font-weight: 800; }
+
+.music-btn { margin-top: 16px; }
