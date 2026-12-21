@@ -1,123 +1,159 @@
-// «Аквадискотека» — оригинальная смешная музыка на Web Audio (без файлов и чужих песен).
-// Диско-бит, прыгающий бас, «казу»-мелодия, бульки пузырей и тонущий слайд-свисток.
+// «Аквадискотека» — клоунская цирковая музыка на Web Audio (своя аранжировка, без файлов).
+// Туба «умпа-умпа», каллиоп (цирковой орган) с хроматическими спусками, клаксон,
+// слайд-свисток, тарелки и грустный тромбон «ва-ва-ва-вааа» в конце каждого круга.
 (function () {
-  const BPM = 124;
-  const BEAT = 60 / BPM;
-  const BAR = BEAT * 4;
-  const BARS = 8; // длина цикла
+  const BPM = 168;
+  const Q = 60 / BPM;        // четверть
+  const BARQ = 2;            // размер 2/4
+  const BARS = 16;
+  const LOOP = BARS * BARQ * Q;
+  const N = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
-  const N = (n) => 440 * Math.pow(2, (n - 69) / 12); // MIDI → Гц
-  // бас по долям (восьмые): C, C, Eb, F — «туц-туц» вверх-вниз по октаве
-  const BASS = [36, 36, 39, 41, 36, 36, 43, 41];
-  // мелодия «казу»: [такт, доля(в восьмых), длительность(в восьмых), нота]
-  const MELODY = [
-    [0, 0, 2, 72], [0, 2, 1, 75], [0, 3, 1, 72], [0, 4, 2, 77], [0, 6, 2, 75],
-    [1, 0, 1, 72], [1, 1, 1, 72], [1, 2, 2, 70], [1, 4, 4, 67],
-    [2, 0, 2, 72], [2, 2, 1, 75], [2, 3, 1, 77], [2, 4, 2, 79], [2, 6, 2, 82],
-    [3, 0, 6, 79],
-    [4, 0, 1, 84], [4, 1, 1, 82], [4, 2, 1, 79], [4, 3, 1, 77], [4, 4, 2, 75], [4, 6, 2, 77],
-    [5, 0, 2, 72], [5, 2, 2, 75], [5, 4, 4, 72],
-    [6, 0, 1, 77], [6, 1, 1, 77], [6, 2, 1, 77], [6, 3, 1, 79], [6, 4, 2, 75], [6, 6, 2, 72],
-  ]; // такт 7 — «тонущий» слайд-свисток
+  // аккорды по тактам: [бас-тоника, бас-квинта, ноты аккорда]
+  const CH = {
+    C: [48, 43, [60, 64, 67]], F: [41, 48, [60, 65, 69]],
+    G7: [43, 50, [59, 62, 65]], E7: [40, 47, [62, 64, 68]],
+  };
+  const PROG = ["C", "C", "C", "F", "G7", "C", "G7", "C", "C", "E7", "F", "G7", "C", "G7", null, null];
+
+  // мелодия каллиопа: [начало в четвертях, длительность, нота]
+  const LEAD = [
+    [0, .5, 79], [.5, .5, 78], [1, 1, 79],
+    [2, .5, 76], [2.5, .5, 75], [3, 1, 76],
+    [4, .5, 72], [4.5, .5, 71], [5, 1, 72],
+    [6, .5, 69], [6.5, .5, 68], [7, .5, 69],
+    [8, .25, 71], [8.25, .25, 72], [8.5, .25, 74], [8.75, .25, 76], [9, .25, 77], [9.25, .25, 79], [9.5, .25, 81], [9.75, .25, 83],
+    [10, 1, 84], [11, 1, 79],
+    [12, .5, 76], [12.5, .5, 74], [13, .5, 72], [13.5, .5, 71],
+    [14, 1, 72],
+    [16, .5, 76], [16.5, .5, 77], [17, .5, 78], [17.5, .5, 79],
+    [18, .5, 80], [18.5, .5, 81], [19, .5, 82], [19.5, .5, 83],
+    [20, .5, 84], [20.5, .5, 83], [21, .5, 81], [21.5, .5, 79],
+    [22, .5, 77], [22.5, .5, 76], [23, .5, 74], [23.5, .5, 72],
+  ];
+  const HONKS = [7.5, 26, 26.5];
+  const CYMBALS = [14, 24];
+  // грустный тромбон: [начало, длительность, нота]
+  const TROMBONE = [[28, .75, 67], [28.75, .75, 66], [29.5, .75, 65], [30.25, 1.75, 64]];
 
   let noiseBuf = null;
   function noise(ctx) {
     if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return noiseBuf;
   }
-  function env(g, t, a, peak, dur, rel = 0.05) {
+  function env(g, t, a, peak, dur, rel = 0.04) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   }
-  function kick(ctx, out, t) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-    env(g, t, 0.002, 0.9, 0.18); o.connect(g).connect(out); o.start(t); o.stop(t + 0.2);
-  }
-  function hat(ctx, out, t, open) {
-    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    s.buffer = noise(ctx); f.type = "highpass"; f.frequency.value = 7000;
-    env(g, t, 0.001, open ? 0.18 : 0.12, open ? 0.12 : 0.04, 0.02);
-    s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + 0.15);
-  }
-  function clap(ctx, out, t) {
-    for (let i = 0; i < 3; i++) {
-      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), tt = t + i * 0.012;
-      s.buffer = noise(ctx); f.type = "bandpass"; f.frequency.value = 1500; f.Q.value = 0.8;
-      env(g, tt, 0.001, 0.35, i === 2 ? 0.14 : 0.02, 0.01);
-      s.connect(f).connect(g).connect(out); s.start(tt); s.stop(tt + 0.16);
-    }
-  }
-  function bass(ctx, out, t, note, dur) {
-    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    o.type = "sawtooth"; o.frequency.value = N(note);
-    f.type = "lowpass"; f.Q.value = 6;
-    f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(220, t + dur * 0.9);
-    env(g, t, 0.005, 0.32, dur * 0.9);
-    o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + dur);
-  }
-  // «казу»: пила с вибрато через два формантных фильтра — гнусаво и смешно
-  function kazoo(ctx, out, t, note, dur) {
-    const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
-    const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g = ctx.createGain(), mix = ctx.createGain();
-    o.type = "sawtooth"; o.frequency.setValueAtTime(N(note) * 0.97, t); o.frequency.linearRampToValueAtTime(N(note), t + 0.04);
-    lfo.frequency.value = 6.5; lg.gain.value = N(note) * 0.018; lfo.connect(lg).connect(o.frequency);
-    f1.type = "bandpass"; f1.frequency.value = 700; f1.Q.value = 3;
-    f2.type = "bandpass"; f2.frequency.value = 1400; f2.Q.value = 4;
-    mix.gain.value = 1;
-    o.connect(f1).connect(mix); o.connect(f2).connect(mix);
-    env(g, t, 0.02, 0.5, dur * 0.95, 0.04);
-    mix.connect(g).connect(out);
-    o.start(t); lfo.start(t); o.stop(t + dur); lfo.stop(t + dur);
-  }
-  // буль: синус, резко взлетающий вверх
-  function bubble(ctx, out, t, base) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = "sine"; o.frequency.setValueAtTime(base, t); o.frequency.exponentialRampToValueAtTime(base * 3.2, t + 0.07);
-    env(g, t, 0.003, 0.22, 0.08, 0.02); o.connect(g).connect(out); o.start(t); o.stop(t + 0.1);
-  }
-  // тонущий слайд-свисток: вниз на две октавы, с бульками в конце
-  function sinking(ctx, out, t, dur) {
-    const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
-    o.type = "triangle"; o.frequency.setValueAtTime(N(88), t); o.frequency.exponentialRampToValueAtTime(N(62), t + dur * 0.85);
-    lfo.frequency.value = 9; lg.gain.value = 18; lfo.connect(lg).connect(o.frequency);
-    env(g, t, 0.03, 0.28, dur * 0.85, 0.1); o.connect(g).connect(out);
-    o.start(t); lfo.start(t); o.stop(t + dur); lfo.stop(t + dur);
-    for (let i = 0; i < 6; i++) bubble(ctx, out, t + dur * 0.8 + i * 0.07, 380 + Math.random() * 300);
+  function osc(ctx, type, freq, t, dur) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    o.start(t); o.stop(t + dur + 0.05); return o;
   }
 
-  // расписать один такт номер bar, начиная с времени t
-  function scheduleBar(ctx, out, t, bar) {
-    for (let b = 0; b < 4; b++) {
-      const bt = t + b * BEAT;
-      kick(ctx, out, bt);
-      hat(ctx, out, bt + BEAT / 2, b % 2 === 1);
-      if (b % 2 === 1) clap(ctx, out, bt);
+  // туба: «умпа»
+  function tuba(ctx, out, t, note) {
+    const dur = Q * 0.55, o = osc(ctx, "square", N(note), t, dur), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = "lowpass"; f.frequency.value = 520; f.Q.value = 2;
+    env(g, t, 0.01, 0.42, dur, 0.06); o.connect(f).connect(g).connect(out);
+  }
+  // органный «чпок» аккорда на слабую долю
+  function stab(ctx, out, t, notes) {
+    const dur = Q * 0.32, f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = "lowpass"; f.frequency.value = 2600;
+    env(g, t, 0.005, 0.11, dur, 0.03); f.connect(g).connect(out);
+    for (const n of notes) { osc(ctx, "square", N(n), t, dur).connect(f); osc(ctx, "triangle", N(n + 12), t, dur).connect(f); }
+  }
+  // каллиоп: квадрат + синус октавой выше, вибрато
+  function calliope(ctx, out, t, note, dur) {
+    const f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    f.type = "lowpass"; f.frequency.value = 3800;
+    lfo.frequency.value = 6; lg.gain.value = N(note) * 0.012; lfo.connect(lg);
+    const a = osc(ctx, "square", N(note), t, dur), b = osc(ctx, "sine", N(note + 12), t, dur);
+    lg.connect(a.frequency); lg.connect(b.frequency);
+    const ga = ctx.createGain(); ga.gain.value = 0.55; a.connect(ga).connect(f); b.connect(f);
+    lfo.start(t); lfo.stop(t + dur + 0.05);
+    env(g, t, 0.008, 0.24, dur * 0.92, 0.03); f.connect(g).connect(out);
+  }
+  // клаксон «пуп-пуп»
+  function honk(ctx, out, t) {
+    const dur = 0.2, f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = "bandpass"; f.frequency.value = 950; f.Q.value = 1.4;
+    for (const fr of [330, 415]) {
+      const o = osc(ctx, "square", fr * 1.06, t, dur); o.frequency.exponentialRampToValueAtTime(fr * 0.94, t + dur); o.connect(f);
     }
-    for (let e = 0; e < 8; e++) bass(ctx, out, t + e * BEAT / 2, BASS[e] + (bar % 4 === 2 ? 5 : 0), BEAT / 2);
-    if (bar === 7) { sinking(ctx, out, t, BAR); return; }
-    for (const [mb, pos, len, note] of MELODY) if (mb === bar) kazoo(ctx, out, t + pos * BEAT / 2, note, len * BEAT / 2);
-    if (bar % 2 === 1) for (let i = 0; i < 3; i++) bubble(ctx, out, t + BAR - BEAT + i * 0.09, 420 + i * 140);
+    env(g, t, 0.004, 0.5, dur, 0.05); f.connect(g).connect(out);
+  }
+  // тарелка
+  function cymbal(ctx, out, t) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise(ctx); f.type = "highpass"; f.frequency.value = 5000;
+    env(g, t, 0.002, 0.28, 0.9, 0.7); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + 1);
+  }
+  // малый барабан
+  function snare(ctx, out, t, vol = 0.22) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise(ctx); f.type = "bandpass"; f.frequency.value = 2200; f.Q.value = 0.7;
+    env(g, t, 0.001, vol, 0.09, 0.05); s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + 0.12);
+  }
+  // слайд-свисток: вверх и вниз
+  function slideWhistle(ctx, out, t, dur) {
+    const o = osc(ctx, "sine", N(67), t, dur), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    o.frequency.exponentialRampToValueAtTime(N(91), t + dur * 0.45);
+    o.frequency.exponentialRampToValueAtTime(N(64), t + dur);
+    lfo.frequency.value = 7; lg.gain.value = 14; lfo.connect(lg).connect(o.frequency); lfo.start(t); lfo.stop(t + dur + 0.05);
+    env(g, t, 0.03, 0.3, dur, 0.08); o.connect(g).connect(out);
+  }
+  // грустный тромбон с «вау»-фильтром; последняя нота дрожит
+  function trombone(ctx, out, t, note, dur, last) {
+    const o = osc(ctx, "sawtooth", N(note), t, dur), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = "lowpass"; f.Q.value = 5;
+    f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.12); f.frequency.exponentialRampToValueAtTime(700, t + dur);
+    if (last) {
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(N(note) * 0.04, t + dur * 0.6);
+      lfo.connect(lg).connect(o.frequency); lfo.start(t); lfo.stop(t + dur + 0.05);
+      o.frequency.exponentialRampToValueAtTime(N(note) * 0.97, t + dur);
+    }
+    env(g, t, 0.03, 0.4, dur * 0.95, last ? 0.4 : 0.06); o.connect(f).connect(g).connect(out);
+  }
+
+  // расписать такт bar, начиная с времени t
+  function scheduleBar(ctx, out, t, bar) {
+    const ch = PROG[bar];
+    if (ch) {
+      const [root, fifth, notes] = CH[ch];
+      tuba(ctx, out, t, root); stab(ctx, out, t + Q / 2, notes);
+      tuba(ctx, out, t + Q, fifth); stab(ctx, out, t + Q * 1.5, notes);
+      snare(ctx, out, t + Q, 0.12);
+    }
+    const q0 = bar * BARQ, q1 = q0 + BARQ, at = (q) => t + (q - q0) * Q;
+    for (const [q, d, n] of LEAD) if (q >= q0 && q < q1) calliope(ctx, out, at(q), n, d * Q);
+    for (const q of HONKS) if (q >= q0 && q < q1) honk(ctx, out, at(q));
+    for (const q of CYMBALS) if (q >= q0 && q < q1) cymbal(ctx, out, at(q));
+    for (const [q, d, n] of TROMBONE) if (q >= q0 && q < q1) trombone(ctx, out, at(q), n, d * Q, q === 30.25);
+    if (bar === 12) slideWhistle(ctx, out, t, Q * 2);
+    if (bar === 13) { snare(ctx, out, t + Q * 1.25); snare(ctx, out, t + Q * 1.5); }
   }
 
   // ---------- живое воспроизведение ----------
+  const BARDUR = BARQ * Q;
   let ctx = null, master = null, timer = null, nextT = 0, bar = 0;
   function start() {
     if (timer) return;
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     ctx.resume();
     master = ctx.createGain(); master.gain.value = 0.0001; master.connect(ctx.destination);
-    master.gain.exponentialRampToValueAtTime(0.42, ctx.currentTime + 0.3);
+    master.gain.exponentialRampToValueAtTime(0.65, ctx.currentTime + 0.2);
     nextT = ctx.currentTime + 0.08; bar = 0;
     const tick = () => {
-      while (nextT < ctx.currentTime + 0.6) { scheduleBar(ctx, master, nextT, bar); nextT += BAR; bar = (bar + 1) % BARS; }
+      while (nextT < ctx.currentTime + 0.5) { scheduleBar(ctx, master, nextT, bar); nextT += BARDUR; bar = (bar + 1) % BARS; }
     };
-    tick(); timer = setInterval(tick, 150);
+    tick(); timer = setInterval(tick, 120);
     document.dispatchEvent(new CustomEvent("aqua-music", { detail: true }));
   }
   function stop() {
@@ -128,13 +164,11 @@
     setTimeout(() => m.disconnect(), 400);
     document.dispatchEvent(new CustomEvent("aqua-music", { detail: false }));
   }
-
-  // офлайн-рендер для проверки (cycles циклов по 8 тактов)
   async function render(cycles = 1, sampleRate = 44100) {
-    const len = Math.ceil((BAR * BARS * cycles + 0.5) * sampleRate);
+    const len = Math.ceil((LOOP * cycles + 1) * sampleRate);
     const oc = new OfflineAudioContext(2, len, sampleRate);
-    const g = oc.createGain(); g.gain.value = 0.42; g.connect(oc.destination);
-    for (let c = 0; c < cycles; c++) for (let b = 0; b < BARS; b++) scheduleBar(oc, g, 0.05 + (c * BARS + b) * BAR, b);
+    const g = oc.createGain(); g.gain.value = 0.65; g.connect(oc.destination);
+    for (let c = 0; c < cycles; c++) for (let b = 0; b < BARS; b++) scheduleBar(oc, g, 0.05 + (c * BARS + b) * BARDUR, b);
     return oc.startRendering();
   }
 
