@@ -288,3 +288,9 @@ footer { margin-bottom: 70px; }
   .hero-card { padding: 22px 18px 20px; }
   .hero-card h1 { font-size: 28px; }
 }
+
+/* окно входа */
+.login-box { text-align: center; max-width: 420px; padding-top: 30px; }
+.login-box h3 { margin-top: 6px; }
+.login-box p { color: var(--text-2); font: 500 15px/1.6 var(--sans); margin: 0 0 20px; }
+#gbtn { display: flex; justify-content: center; min-height: 44px; }

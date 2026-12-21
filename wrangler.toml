@@ -1,13 +1,6 @@
-name = "anti-sanya"
-main = "src/worker.js"
+name = "antisanya"
+pages_build_output_dir = "./public"
 compatibility_date = "2025-09-01"
-
-# Статика (HTML/CSS/JS) из папки public
-[assets]
-directory = "./public"
-binding = "ASSETS"
-# воркер проверяет вход перед отдачей любого файла (фото Сани не утекут по прямой ссылке)
-run_worker_first = true
 
 # База D1 (создана в Cloudflare, таблицы и петиции уже залиты)
 [[d1_databases]]
@@ -16,10 +9,7 @@ database_name = "sanya-db"
 database_id = "e7016ee4-a67a-4d33-8e65-8f2e654409b9"
 
 [vars]
-# Client ID из Google Cloud Console (OAuth 2.0 Client, тип Web application)
-GOOGLE_CLIENT_ID = "ВСТАВЬ_СЮДА.apps.googleusercontent.com"
-# Кому можно входить: список Gmail через запятую. "*" = пускать всех с Google-аккаунтом.
-ALLOWED_EMAILS = "ВПИШИ_СЮДА_GMAIL_ДРУЗЕЙ_ЧЕРЕЗ_ЗАПЯТУЮ"
-
-# Секреты (НЕ сюда, а командой):
-#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+# Client ID из Google Cloud Console (OAuth client, тип Web application). Не секрет.
+GOOGLE_CLIENT_ID = ""
+# Кому можно голосовать: "*" — любой с Google-аккаунтом, или список Gmail через запятую.
+ALLOWED_EMAILS = "*"

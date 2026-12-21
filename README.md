@@ -1,43 +1,19 @@
-# /sanya/ — Санечка-тред №9
+# АНТИ САНЯ
 
-Сайт с мемами, голосованиями и петициями. Стек: Cloudflare Worker + статика + база D1, вход через Google.
+Сайт с мемами, голосованиями и петициями. Cloudflare Pages (`public/_worker.js` — бэкенд) + база D1 + вход через Google.
+Сайт открыт всем по ссылке; голосовать и подписывать — после входа через Google (один человек — один голос).
 
-```
-public/      фронт (index.html, style.css, app.js)
-src/worker.js  бэкенд: /auth/* (Google), /api/* (голосования, петиции)
-schema.sql   таблицы
-seed.sql     стартовые голосования и петиции (тексты редактировать тут)
-wrangler.toml  настройки Cloudflare
-```
-
-## Деплой: GitHub + Cloudflare (без консоли)
-
-1. **GitHub** — репозиторий `anti-sanya` (приватный), в нём этот код.
-2. **Cloudflare → Storage & Databases → D1 → Create** — имя `sanya-db`.
-   Открой базу → **Console** → вставь содержимое `schema.sql` → Execute, потом так же `seed.sql`.
-   Скопируй **Database ID** в `wrangler.toml` (`database_id`).
-3. **Google Cloud Console** (console.cloud.google.com):
-   - APIs & Services → OAuth consent screen → External → заполнить название и почту, в Test users добавить Gmail друзей.
-   - Credentials → Create credentials → OAuth client ID → Web application.
-     Authorized redirect URI: `https://anti-sanya.<твой-поддомен>.workers.dev/auth/callback`
-   - Client ID → в `wrangler.toml` (`GOOGLE_CLIENT_ID`). Client secret — пока сохранить у себя.
-4. В `wrangler.toml` → `ALLOWED_EMAILS`: Gmail друзей через запятую (`*` — пускать всех).
-5. **Cloudflare → Workers & Pages → Create → Import a repository** → выбрать `anti-sanya`.
-   Build command — пусто, Deploy command — `npx wrangler deploy`.
-6. После первого деплоя: Worker → **Settings → Variables and Secrets → Add** →
-   тип *Secret*, имя `GOOGLE_CLIENT_SECRET`, значение — секрет из шага 3.
-7. Открыть `https://anti-sanya.<поддомен>.workers.dev` → «Войти через Google».
-
-Каждый push в `main` дальше выкатывается сам.
+- Адрес: https://antisanya.pages.dev
+- База D1 `sanya-db` уже создана и заполнена.
+- Настройки — в `wrangler.toml`: `GOOGLE_CLIENT_ID` (не секрет) и `ALLOWED_EMAILS` (`*` — пускать всех).
+- Каждый push в `main` Cloudflare Pages выкатывает сам.
 
 ## Локально
-Создай файл `.dev.vars` (в git не коммить):
-```
 GOOGLE_CLIENT_SECRET=...
 ```
 ```bash
 npm run db:init:local
-npm run dev     # http://localhost:8787
+npm run dev     # http://localhost:8788
 ```
 
 ## Что где менять

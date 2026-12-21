@@ -10,7 +10,7 @@ async function api(path, opts = {}) {
     headers: { "content-type": "application/json", ...(opts.headers || {}) },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Ошибка ${res.status}`);
+  if (!res.ok) { const e = new Error(data.error || `Ошибка ${res.status}`); e.needLogin = !!data.needLogin; throw e; }
   return data;
 }
 
@@ -73,23 +73,57 @@ $("#modal-close").onclick = closeModal;
 $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
 
-// ---------- авторизация ----------
-let me = null;
+// ---------- вход через Google ----------
+let me = null, clientId = null, pending = null, gis = null;
+
+function loadGIS() {
+  if (gis) return gis;
+  gis = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://accounts.google.com/gsi/client"; sc.async = true;
+    sc.onload = () => { google.accounts.id.initialize({ client_id: clientId, callback: onCredential, ux_mode: "popup", auto_select: false }); res(); };
+    sc.onerror = () => { gis = null; rej(new Error("Не удалось загрузить вход Google")); };
+    document.head.appendChild(sc);
+  });
+  return gis;
+}
+async function onCredential(r) {
+  try {
+    await api("/auth/google", { method: "POST", body: JSON.stringify({ credential: r.credential }) });
+    $("#login-modal").hidden = true;
+    await loadMe();
+    await Promise.all([loadPolls(), loadPetitions()]);
+    if (pending) { const f = pending; pending = null; await f(); }
+  } catch (e) { notice(e.message); }
+}
+async function openLogin() {
+  if (!clientId) { notice("Вход через Google ещё не настроен. Загляни чуть позже."); return; }
+  $("#login-modal").hidden = false;
+  try {
+    await loadGIS();
+    $("#gbtn").innerHTML = "";
+    google.accounts.id.renderButton($("#gbtn"), { theme: "filled_black", size: "large", shape: "pill", text: "signin_with", locale: "ru", width: 280 });
+  } catch (e) { notice(e.message); }
+}
+// выполнить действие; если не вошёл — сначала вход, потом действие само
+async function requireLogin(action) {
+  if (me) { try { await action(); } catch (e) { if (e.needLogin) { me = null; pending = action; openLogin(); } else notice(e.message); } return; }
+  pending = action; openLogin();
+}
+$("#login-close").onclick = () => { $("#login-modal").hidden = true; pending = null; };
+$("#login-modal").onclick = (e) => { if (e.target.id === "login-modal") { $("#login-modal").hidden = true; pending = null; } };
 
 async function loadMe() {
-  const { user } = await api("/api/me");
-  me = user;
+  const r = await api("/api/me");
+  me = r.user; clientId = r.clientId;
   const bar = $("#authbar");
   if (me) {
     bar.innerHTML = `${me.picture ? `<img class="avatar" src="${esc(me.picture)}" alt="" referrerpolicy="no-referrer">` : ""}` +
       `<b>${esc(me.name)}</b> <button class="btn small" id="logout">Выйти</button>`;
-    $("#logout").onclick = async () => {
-      await api("/auth/logout", { method: "POST" });
-      location.reload();
-    };
-    $("#newpet").hidden = false;
+    $("#logout").onclick = async () => { await api("/auth/logout", { method: "POST" }); location.reload(); };
   } else {
-    bar.innerHTML = `<a class="btn gold small" href="/auth/login">Войти через Google</a>`;
+    bar.innerHTML = `<button class="btn gold small" id="login-btn">Войти</button>`;
+    $("#login-btn").onclick = openLogin;
   }
 }
 
@@ -112,15 +146,10 @@ async function loadPolls() {
   }).join("");
 
   document.querySelectorAll(".opt").forEach((b) => {
-    b.onclick = async () => {
-      try {
-        await api(`/api/polls/${b.dataset.poll}/vote`, {
-          method: "POST",
-          body: JSON.stringify({ option_id: Number(b.dataset.opt) }),
-        });
-        await loadPolls();
-      } catch (e) { notice(e.message); }
-    };
+    b.onclick = () => requireLogin(async () => {
+      await api(`/api/polls/${b.dataset.poll}/vote`, { method: "POST", body: JSON.stringify({ option_id: Number(b.dataset.opt) }) });
+      await loadPolls();
+    });
   });
 }
 
@@ -135,13 +164,13 @@ function renderFeatured(list) {
   const left = p.goal - p.signatures;
   $("#feat-left").textContent = left > 0 ? `осталось ${left}` : "цель достигнута!";
   const b = $("#feat-sign");
-  if (!me) { b.textContent = "Войти и подписать"; b.onclick = () => (location.href = "/auth/login"); return; }
-  b.disabled = !!p.signed;
-  b.innerHTML = p.signed ? "✓ Ты подписал. Сларк благодарит" : "✍️ Подписать петицию";
-  b.onclick = async () => {
-    try { await api(`/api/petitions/${p.id}/sign`, { method: "POST" }); notice("Подпись принята. Саня уже в курсе."); await loadPetitions(); }
-    catch (e) { notice(e.message); }
-  };
+  b.disabled = !!(me && p.signed);
+  b.innerHTML = me && p.signed ? "✓ Ты подписал. Сларк благодарит" : "✍️ Подписать петицию";
+  b.onclick = () => requireLogin(async () => {
+    const fresh = (await api("/api/petitions")).find((x) => x.id === p.id);
+    if (!fresh?.signed) { await api(`/api/petitions/${p.id}/sign`, { method: "POST" }); notice("Подпись принята. Саня уже в курсе."); }
+    await loadPetitions();
+  });
 }
 
 async function loadPetitions() {
@@ -163,38 +192,28 @@ async function loadPetitions() {
   }).join("") || `<div class="panel locked">Петиций нет. Саня временно идеален (нет).</div>`;
 
   document.querySelectorAll("[data-sign]").forEach((b) => {
-    b.onclick = async () => {
-      try {
-        await api(`/api/petitions/${b.dataset.sign}/sign`, { method: "POST" });
-        await loadPetitions();
-      } catch (e) { notice(e.message); }
-    };
+    b.onclick = () => requireLogin(async () => {
+      await api(`/api/petitions/${b.dataset.sign}/sign`, { method: "POST" });
+      await loadPetitions();
+    });
   });
 }
 
 $("#petform").onsubmit = async (e) => {
   e.preventDefault();
-  const f = e.target.elements;
-  try {
-    await api("/api/petitions", {
-      method: "POST",
-      body: JSON.stringify({ title: f.title.value, body: f.body.value }),
-    });
-    e.target.reset();
+  const form = e.target, f = form.elements;
+  requireLogin(async () => {
+    await api("/api/petitions", { method: "POST", body: JSON.stringify({ title: f.title.value, body: f.body.value }) });
+    form.reset();
     notice("Петиция вынесена. Саня уже нервничает.");
     await loadPetitions();
-  } catch (err) { notice(err.message); }
+  });
 };
 
 // ---------- старт ----------
 (async () => {
-  const qs = new URLSearchParams(location.search);
-  if (qs.get("denied")) notice("Тебя нет в списке. Это закрытый клуб анонимных ненавистников Сларка-Сани.");
-  else if (qs.get("err")) notice("Вход через Google сломался. Наверное, Саня опять что-то смыл.");
-  if (qs.toString()) history.replaceState(null, "", "/");
-
   try {
     await loadMe();
-    if (me) await Promise.all([loadPolls(), loadPetitions()]);
+    await Promise.all([loadPolls(), loadPetitions()]);
   } catch (e) { notice(e.message); }
 })();
