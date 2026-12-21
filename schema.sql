@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   name TEXT,
   picture TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  ip_hash TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

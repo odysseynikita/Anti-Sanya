@@ -7,9 +7,3 @@ compatibility_date = "2025-09-01"
 binding = "DB"
 database_name = "sanya-db"
 database_id = "e7016ee4-a67a-4d33-8e65-8f2e654409b9"
-
-[vars]
-# Client ID из Google Cloud Console (OAuth client, тип Web application). Не секрет.
-GOOGLE_CLIENT_ID = ""
-# Кому можно голосовать: "*" — любой с Google-аккаунтом, или список Gmail через запятую.
-ALLOWED_EMAILS = "*"

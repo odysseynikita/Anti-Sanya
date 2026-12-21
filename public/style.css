@@ -294,3 +294,5 @@ footer { margin-bottom: 70px; }
 .login-box h3 { margin-top: 6px; }
 .login-box p { color: var(--text-2); font: 500 15px/1.6 var(--sans); margin: 0 0 20px; }
 #gbtn { display: flex; justify-content: center; min-height: 44px; }
+
+.chip.anon { font-weight: 800; }
