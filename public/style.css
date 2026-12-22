@@ -298,3 +298,12 @@ footer { margin-bottom: 70px; }
 .chip.anon { font-weight: 800; }
 
 .music-btn { margin-top: 16px; }
+
+/* кнопка и подсказка музыки */
+.music-toggle { width: 40px; height: 40px; padding: 0; border-radius: 12px; font-size: 18px; flex: none; }
+.music-toggle.off { opacity: .6; }
+.music-hint { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 12; pointer-events: none;
+  padding: 10px 16px; border-radius: 999px; font: 800 14px var(--sans); color: #1d1402;
+  background: linear-gradient(180deg, #ffd86b, #f0b429); box-shadow: 0 10px 30px rgba(245,180,41,.35); animation: hintpulse 1.4s ease-in-out infinite; white-space: nowrap; }
+@keyframes hintpulse { 50% { transform: translateX(-50%) scale(1.05); } }
+@media (max-width: 640px) { .music-hint { bottom: 52px; font-size: 13px; } }

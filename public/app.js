@@ -73,10 +73,10 @@ window.openMeme = (p) => {
   if (p.id === "aqua" && window.aquaMusic) { aquaMusic.start(); mb.textContent = "🔇 Выключить музыку"; }
 };
 $("#modal-music").onclick = () => {
-  aquaMusic.toggle();
+  aquaMusic.toggle(); setMusicPref(aquaMusic.playing);
   $("#modal-music").textContent = aquaMusic.playing ? "🔇 Выключить музыку" : "🔊 Включить музыку";
 };
-const closeModal = () => { $("#modal").hidden = true; if (window.aquaMusic) aquaMusic.stop(); };
+const closeModal = () => { $("#modal").hidden = true; if (window.aquaMusic && !bgMusic) aquaMusic.stop(); };
 $("#modal-close").onclick = closeModal;
 $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
@@ -175,6 +175,32 @@ $("#petform").onsubmit = async (e) => {
     await loadPetitions();
   });
 };
+
+// ---------- фоновая музыка: играет с открытия сайта ----------
+const MUSIC_KEY = "antisanya-music";
+let bgMusic = (() => { try { return localStorage.getItem(MUSIC_KEY) !== "off"; } catch (e) { return true; } })();
+function setMusicPref(on) { bgMusic = on; try { localStorage.setItem(MUSIC_KEY, on ? "on" : "off"); } catch (e) {} }
+function updateMusicUI() {
+  const b = $("#music-btn"), on = aquaMusic.playing && !aquaMusic.blocked;
+  b.textContent = on ? "🔊" : "🔇";
+  b.classList.toggle("off", !on);
+  $("#music-hint").hidden = !(bgMusic && aquaMusic.blocked);
+}
+document.addEventListener("aqua-music", updateMusicUI);
+function unlockMusic(e) {
+  if (e && e.target && e.target.closest && e.target.closest("#music-btn, #modal-music")) return;
+  if (!bgMusic) return;
+  if (!aquaMusic.playing) aquaMusic.start();
+  Promise.resolve(aquaMusic.resume()).then(updateMusicUI);
+  setTimeout(updateMusicUI, 300);
+}
+["pointerdown", "keydown", "touchend"].forEach((ev) => document.addEventListener(ev, unlockMusic, { capture: true, passive: true }));
+$("#music-btn").onclick = () => {
+  if (aquaMusic.playing && !aquaMusic.blocked) { aquaMusic.stop(); setMusicPref(false); }
+  else { setMusicPref(true); aquaMusic.start(); aquaMusic.resume(); }
+  setTimeout(updateMusicUI, 300);
+};
+if (bgMusic) { aquaMusic.start(); setTimeout(updateMusicUI, 600); } else updateMusicUI();
 
 // ---------- старт ----------
 (async () => {

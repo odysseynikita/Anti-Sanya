@@ -172,5 +172,12 @@
     return oc.startRendering();
   }
 
-  window.aquaMusic = { start, stop, toggle: () => (timer ? stop() : start()), get playing() { return !!timer; }, render };
+  const resume = () => { if (ctx && ctx.state !== "running") return ctx.resume(); };
+  window.aquaMusic = {
+    start, stop, resume, render,
+    toggle: () => (timer ? stop() : start()),
+    get playing() { return !!timer; },
+    // браузер ещё не разрешил звук (нужно первое касание)
+    get blocked() { return !!timer && !!ctx && ctx.state !== "running"; },
+  };
 })();
