@@ -103,16 +103,24 @@
   addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
   addEventListener("blur", () => keys.clear());
 
+  // во время игры страница не должна ни скроллиться, ни масштабироваться, ни «оттягиваться»
+  const blockTouch = (e) => { if (G && G.running && e.cancelable) e.preventDefault(); };
+  for (const ev of ["touchstart", "touchmove", "touchend"]) document.addEventListener(ev, blockTouch, { passive: false });
+  for (const ev of ["gesturestart", "gesturechange", "dblclick", "contextmenu"]) document.addEventListener(ev, blockTouch, { passive: false });
+
   const joy = { id: null, x: 0, y: 0, dx: 0, dy: 0 };
   const joyEl = $("#joy"), knob = joyEl.querySelector("i");
   cv.addEventListener("pointerdown", (e) => {
     if (!G || !G.running || joy.id !== null || e.pointerType === "mouse") return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch {}
     joy.id = e.pointerId; joy.x = e.clientX; joy.y = e.clientY; joy.dx = joy.dy = 0;
     joyEl.classList.add("float");
     joyEl.style.left = (e.clientX - 60) + "px"; joyEl.style.top = (e.clientY - 60) + "px"; joyEl.style.bottom = "auto";
   });
   addEventListener("pointermove", (e) => {
     if (e.pointerId !== joy.id) return;
+    if (e.cancelable) e.preventDefault();
     let dx = e.clientX - joy.x, dy = e.clientY - joy.y;
     const d = Math.hypot(dx, dy), m = 50;
     if (d > m) { dx = dx / d * m; dy = dy / d * m; }
@@ -510,6 +518,7 @@
     newGame();
     show(null);
     $("#hud").hidden = false; $("#controls").hidden = false; $("#toast").hidden = true;
+    document.body.classList.add("playing"); scrollTo(0, 0);
     $("#ab-pact").classList.remove("cd");
     toast("Продержись до 9:00. Удачи (не поможет)", "info");
     const g = G;
@@ -525,6 +534,7 @@
     draw();
     const sec = Math.floor(G.sec), kills = G.kills;
     $("#hud").hidden = true; $("#controls").hidden = true;
+    document.body.classList.remove("playing");
     setTimeout(() => document.querySelectorAll(".post").forEach((n) => n.remove()), 300);
     $("#d-why").textContent = pick(WHY[by] || WHY.satyr);
     $("#d-time").textContent = fmt(sec);
