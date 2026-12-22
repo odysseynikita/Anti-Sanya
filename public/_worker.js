@@ -135,7 +135,7 @@ function build() {
 
 
   // ---------- Telegram: сообщения Сане о новых подписях ----------
-  const SITE = "https://antisanya.pages.dev";
+  const SITE = "https://antisanya-7ws.pages.dev";
   const TG_WINDOW = 60 * 1000; // обычные подписи — каждая отдельно; при накрутке — одно сообщение в минуту
   const SLARK_PETITION = 1; // «Запретить Сане пикать Сларка»
   function plural(n, a, b, c) {
