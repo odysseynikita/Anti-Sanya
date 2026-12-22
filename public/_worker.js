@@ -65,6 +65,7 @@ function build() {
   async function serveStatic(req, env, ctx, url) {
     let path = url.pathname;
     if (path.endsWith("/")) path += "index.html";
+    else if (!/\.[a-z0-9]+$/i.test(path)) path += ".html";
     if (path.includes("..") || path.includes("_worker")) return new Response("Не найдено", { status: 404 });
     if (env.ASSETS) {
       const a = await env.ASSETS.fetch(req);
@@ -254,6 +255,91 @@ function build() {
     return json({ ok: true, sent, count });
   }
 
+  // ---------- мини-игра «Симулятор Саниного Сларка» ----------
+  const GAME_SPEED = 7.5;   // игровых секунд за одну реальную
+  const GAME_MAX = 540;     // 9:00 — аквадискотека, дальше не живут
+  const BAD = /(ху[йяеёию]|пизд|еб[аеилоу]|ёб|бля|сук[аи]|муда|пидо|пидр|залуп|гандон|шлюх|дроч)/gi;
+  function cleanName(s) {
+    s = String(s || "").replace(/https?:\S*|www\.\S*|t\.me\S*|\S+\.(com|ru|ua|net|org|me|io|dev)\S*|@\S*/gi, "");
+    s = s.replace(/[^\p{L}\p{N} _.!\-#]/gu, "").replace(/\s+/g, " ").trim().slice(0, 20);
+    s = s.replace(BAD, "***");
+    return s.length >= 2 ? s : "";
+  }
+  const fmt = (sec) => Math.floor(sec / 60) + ":" + String(Math.floor(sec % 60)).padStart(2, "0");
+  async function gameTop(env, user) {
+    const top = (await env.DB.prepare("SELECT name, best FROM game_scores ORDER BY best DESC, updated_at ASC LIMIT 10").all()).results;
+    let me = null;
+    if (user) {
+      const row = await env.DB.prepare("SELECT name, best, updated_at FROM game_scores WHERE user_id = ?").bind(user.id).first();
+      if (row) {
+        const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM game_scores WHERE best > ? OR (best = ? AND updated_at < ?)").bind(row.best, row.best, row.updated_at).first();
+        me = { name: row.name, best: row.best, rank: r.n + 1 };
+      }
+    }
+    const deaths = Number((await getState(env, "slark_deaths")) || 0);
+    return { top, me, deaths, record: top.length ? top[0].best : 0, defaultName: user ? user.name : null };
+  }
+  async function gameStart(env, user) {
+    const last = await env.DB.prepare("SELECT started_at FROM game_runs WHERE user_id = ? ORDER BY started_at DESC LIMIT 1").bind(user.id).first();
+    if (last && Date.now() - last.started_at < 3000) return json({ error: "Сларк ещё не воскрес. Секунду." }, 429);
+    const id = rnd(12);
+    await env.DB.prepare("INSERT INTO game_runs (id, user_id, started_at, finished) VALUES (?, ?, ?, 0)").bind(id, user.id, Date.now()).run();
+    await env.DB.prepare("DELETE FROM game_runs WHERE started_at < ?").bind(Date.now() - 7 * 86400000).run();
+    return json({ run: id });
+  }
+  async function gameFinish(req, env, user) {
+    const b = await req.json().catch(() => ({}));
+    const run = await env.DB.prepare("SELECT id, started_at, finished FROM game_runs WHERE id = ? AND user_id = ?").bind(String(b.run || ""), user.id).first();
+    if (!run) return json({ error: "Такой катки не было. Как и побед у Сани." }, 404);
+    if (run.finished) return json({ error: "Эта катка уже засчитана." }, 409);
+    const maxSec = Math.min(GAME_MAX, Math.floor(((Date.now() - run.started_at) / 1000) * GAME_SPEED) + 8);
+    const score = Math.max(0, Math.min(Math.floor(Number(b.sec) || 0), maxSec));
+    await env.DB.prepare("UPDATE game_runs SET finished = 1, score = ? WHERE id = ?").bind(score, run.id).run();
+    await setState(env, "slark_deaths", String(Number((await getState(env, "slark_deaths")) || 0) + 1));
+    const name = cleanName(b.name) || user.name;
+    await env.DB.prepare(
+      "INSERT INTO game_scores (user_id, name, best, updated_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, " +
+      "updated_at = CASE WHEN excluded.best > game_scores.best THEN excluded.updated_at ELSE game_scores.updated_at END, " +
+      "best = MAX(game_scores.best, excluded.best)"
+    ).bind(user.id, name, score, Date.now()).run();
+    return json({ ok: true, score, ...(await gameTop(env, user)) });
+  }
+  async function gameName(req, env, user) {
+    const b = await req.json().catch(() => ({}));
+    const name = cleanName(b.name);
+    if (!name) return json({ error: "Имя от 2 до 20 символов, без ссылок." }, 400);
+    await env.DB.prepare("UPDATE game_scores SET name = ? WHERE user_id = ?").bind(name, user.id).run();
+    return json({ ok: true, name });
+  }
+  async function gameBrag(req, env, user) {
+    const b = await req.json().catch(() => ({}));
+    const run = await env.DB.prepare("SELECT score FROM game_runs WHERE id = ? AND user_id = ? AND finished = 1").bind(String(b.run || ""), user.id).first();
+    if (!run) return json({ error: "Сначала умри. Это недолго." }, 400);
+    const now = Date.now();
+    const mine = Number((await getState(env, "brag_dev_" + user.id)) || 0);
+    if (now - mine < TROLL_DEVICE_GAP) return json({ error: "Саня ещё читает прошлое. Подожди " + Math.ceil((TROLL_DEVICE_GAP - (now - mine)) / 1000) + " с." }, 429);
+    const last = Number((await getState(env, "troll_last")) || 0);
+    if (now - last < TROLL_GLOBAL_GAP) return json({ error: "Саню сейчас уже кто-то донимает. Попробуй через пару секунд." }, 429);
+    await setState(env, "brag_dev_" + user.id, String(now));
+    await setState(env, "troll_last", String(now));
+    const t = await gameTop(env, user);
+    const who = (t.me && t.me.name) || user.name;
+    const place = t.me && t.me.rank <= 10 ? " Это " + t.me.rank + "-е место в топе." : "";
+    const text = (SANYA_TAG ? SANYA_TAG + " " : "") + "🐟 " + who + " продержался за твоего Сларка " + fmt(run.score) + " и всё равно умер" +
+      (run.score >= GAME_MAX ? " на аквадискотеке." : ".") + place + " Сларков погибло на сайте: " + t.deaths + ".\n\n🎮 Попробуй сам: " + SITE + "/game.html";
+    let sent = false;
+    if (env.TG_BOT_TOKEN) {
+      const subs = (await env.DB.prepare("SELECT chat_id FROM tg_subscribers").all()).results;
+      for (const s of subs) {
+        const res = await tg(env, "sendMessage", { chat_id: s.chat_id, text, disable_web_page_preview: true });
+        if (res.ok) sent = true;
+        else if (res.error_code === 403) await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(s.chat_id).run();
+      }
+    }
+    return json({ ok: true, sent });
+  }
+
   async function tgWebhook(req, env) {
     if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
     if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
@@ -314,6 +400,7 @@ function build() {
           if (path === "/api/me") return json({ user });
           if (path === "/api/polls") return listPolls(env, user);
           if (path === "/api/troll") return json({ count: await trollCount(env) });
+          if (path === "/api/game/top") return json(await gameTop(env, user));
           if (path === "/api/petitions") { ctx.waitUntil(flushTelegram(env).catch(() => {})); return listPetitions(env, user); }
         }
         if (req.method === "POST") {
@@ -323,6 +410,10 @@ function build() {
           if (m) return write(req, env, (u) => sign(env, ctx, u, Number(m[1])));
           if (path === "/api/petitions") return write(req, env, (u) => createPetition(req, env, u));
           if (path === "/api/troll") return write(req, env, (u) => troll(env, u));
+          if (path === "/api/game/start") return write(req, env, (u) => gameStart(env, u));
+          if (path === "/api/game/finish") return write(req, env, (u) => gameFinish(req, env, u));
+          if (path === "/api/game/name") return write(req, env, (u) => gameName(req, env, u));
+          if (path === "/api/game/brag") return write(req, env, (u) => gameBrag(req, env, u));
         }
         return json({ error: "404, как и скилл Сани" }, 404);
       } catch (e) {

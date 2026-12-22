@@ -70,6 +70,7 @@ window.openMeme = (p) => {
   // аквадискотека — с музыкой
   const mb = $("#modal-music");
   mb.hidden = p.id !== "aqua";
+  $("#modal-game").hidden = p.id !== "lane";
   if (p.id === "aqua" && window.aquaMusic) { aquaMusic.start(); mb.textContent = "🔇 Выключить музыку"; }
 };
 $("#modal-music").onclick = () => {

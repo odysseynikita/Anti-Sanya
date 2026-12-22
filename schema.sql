@@ -52,3 +52,20 @@ CREATE TABLE IF NOT EXISTS signatures (
 -- Telegram-бот: кому слать уведомления и служебное состояние (очередь, время последней отправки)
 CREATE TABLE IF NOT EXISTS tg_subscribers (chat_id INTEGER PRIMARY KEY, name TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS tg_state (k TEXT PRIMARY KEY, v TEXT);
+
+-- Мини-игра «Симулятор Саниного Сларка»
+CREATE TABLE IF NOT EXISTS game_runs (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished INTEGER NOT NULL DEFAULT 0,
+  score INTEGER
+);
+CREATE INDEX IF NOT EXISTS game_runs_user ON game_runs (user_id, started_at);
+CREATE TABLE IF NOT EXISTS game_scores (
+  user_id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  best INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS game_scores_best ON game_scores (best DESC, updated_at);

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Симулятор Саниного Сларка — АНТИ САНЯ</title>
+<meta name="description" content="Мини-игра: продержись за Саниного Сларка до 9:00. Шанс выжить: 0%.">
+<meta name="theme-color" content="#07090c">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- HUD -->
+<div id="hud" hidden>
+  <div class="hud-row">
+    <span class="pill timer" id="h-time">⏱ 0:00</span>
+    <span class="pill" id="h-kills">💀 0</span>
+    <span class="pill mmr">MMR −25</span>
+  </div>
+  <div class="hp"><i id="h-hp"></i><span id="h-hptext">HP 440 / 440</span></div>
+  <div id="toast" class="toast" hidden></div>
+</div>
+<div id="sazha"></div>
+
+<!-- Управление -->
+<div id="controls" hidden>
+  <div id="joy"><i></i></div>
+  <div class="abil">
+    <button class="ab" id="ab-jump" data-key="Q">🦘<small>Прыжок</small><em></em></button>
+    <button class="ab" id="ab-pact" data-key="E">🫧<small>Пакт</small><em></em></button>
+    <button class="ab ult" id="ab-dance" data-key="R">🌑<small>ТАНЕЦ ТЕНЕЙ</small><em></em></button>
+  </div>
+</div>
+
+<!-- Старт -->
+<section id="scr-start" class="screen">
+  <a class="back" href="./">← АНТИ САНЯ</a>
+  <div class="over">МИНИ-ИГРА</div>
+  <h1>СИМУЛЯТОР<br>САНИНОГО <b>СЛАРКА</b></h1>
+  <img class="hero" src="art/slark.webp" alt="">
+  <div class="odds">Шанс выжить: 0%. Погрешность: тоже 0%.</div>
+  <button class="btn gold" id="btn-play">🐟 ИГРАТЬ ЗА САНЮ</button>
+  <div class="stats">
+    <div class="stat"><b id="st-mine">—</b><span>твой рекорд</span></div>
+    <div class="stat"><b id="st-record">—</b><span>рекорд сайта</span></div>
+    <div class="stat"><b id="st-deaths">—</b><span>Сларков умерло</span></div>
+  </div>
+  <button class="btn ghost" id="btn-top1">🏆 Таблица лидеров</button>
+  <div class="howto"><b>Телефон:</b> джойстик слева, кнопки справа. <b>Компьютер:</b> WASD или стрелки, способности на Q / E / R.</div>
+</section>
+
+<!-- Смерть -->
+<section id="scr-dead" class="screen" hidden>
+  <div class="dead">ТЫ УМЕР</div>
+  <img class="face" src="faces/sanya-glasses.png" alt="">
+  <div class="why"><b>Причина:</b> <span id="d-why"></span></div>
+  <div class="big">
+    <div><b id="d-time">0:00</b><span>продержался</span></div>
+    <div><b id="d-kills">0</b><span>убийств</span></div>
+    <div><b class="neg">−25</b><span>MMR</span></div>
+  </div>
+  <div class="why small">🏅 Ачивка: <b id="d-ach"></b></div>
+  <div class="rank" id="d-rank"></div>
+  <div class="namebox">
+    <label for="d-name">Имя в таблице лидеров</label>
+    <div><input id="d-name" maxlength="20" autocomplete="off" placeholder="Аноним"><button class="btn small" id="btn-name">Сохранить</button></div>
+  </div>
+  <div class="stack">
+    <button class="btn gold" id="btn-again">🔁 Ещё раз (умрёшь снова)</button>
+    <button class="btn redb" id="btn-brag">📣 Отправить Сане мой результат</button>
+    <div class="two">
+      <button class="btn ghost" id="btn-top2">🏆 Топ-10</button>
+      <a class="btn ghost" href="./#top">✍️ Запрет Сларка</a>
+    </div>
+  </div>
+</section>
+
+<!-- Таблица лидеров -->
+<section id="scr-top" class="screen" hidden>
+  <div class="t">КТО ДОЛЬШЕ ВСЕХ<br><b>МУЧИЛСЯ ЗА САНЮ</b></div>
+  <div class="s">Топ-10 по времени жизни. Больше 9:00 не бывает.</div>
+  <div id="top-list"></div>
+  <button class="btn ghost" id="btn-topback">← Назад</button>
+</section>
+
+<div id="notice" class="notice" hidden></div>
+<script src="aqua-music.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

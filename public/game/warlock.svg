@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+    <ellipse cx="80" cy="150" rx="56" ry="9" fill="#000" opacity=".35"/>
+    <path d="M28 146 Q22 80 80 64 Q138 80 132 146Z" fill="#1f3c6e" stroke="#0b1426" stroke-width="4"/>
+    <path d="M80 64 L80 146" stroke="#f5c542" stroke-width="5"/>
+    <path d="M44 52 Q80 -10 116 52 Q80 40 44 52Z" fill="#2a4f8f" stroke="#0b1426" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="80" cy="66" r="28" fill="#f0c9a0" stroke="#0b1426" stroke-width="4"/>
+    <path d="M56 70 Q80 120 104 70 Q96 82 80 82 Q64 82 56 70Z" fill="#eaeaea" stroke="#0b1426" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M68 62 h8 M84 62 h8" stroke="#0b1426" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="112" cy="104" r="20" fill="#f5c542" stroke="#6b4a00" stroke-width="4"/>
+    <text x="104" y="111" font-family="Unbounded" font-weight="900" font-size="18" fill="#6b4a00">$</text>
+    <circle cx="40" cy="116" r="12" fill="#f5c542" stroke="#6b4a00" stroke-width="3"/><circle cx="54" cy="130" r="10" fill="#f5c542" stroke="#6b4a00" stroke-width="3"/>
+    <rect x="58" y="24" width="44" height="14" rx="7" fill="#d61f2c" stroke="#0b1426" stroke-width="3"/>
+    <text x="64" y="35" font-family="Manrope" font-weight="800" font-size="10" fill="#fff">40:00</text>
+  </svg>

@@ -314,3 +314,7 @@ footer { margin-bottom: 70px; }
 .btn.troll small { font: 700 12px var(--sans); opacity: .85; margin-left: 6px; }
 .btn.troll.shake { animation: trollshake .4s; }
 @keyframes trollshake { 0%,100% { transform: translateX(0); } 20%,60% { transform: translateX(-6px) rotate(-1deg); } 40%,80% { transform: translateX(6px) rotate(1deg); } }
+
+.chip.link.game { color: #1d1402; background: linear-gradient(180deg, #ffd86b, #f0b429); border-color: transparent; font-weight: 800; }
+#modal-game { display: inline-block; margin-top: 12px; text-decoration: none; }
+#modal-game[hidden] { display: none; }
