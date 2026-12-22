@@ -108,6 +108,14 @@
   for (const ev of ["touchstart", "touchmove", "touchend"]) document.addEventListener(ev, blockTouch, { passive: false });
   for (const ev of ["gesturestart", "gesturechange", "dblclick", "contextmenu"]) document.addEventListener(ev, blockTouch, { passive: false });
 
+  const keepScrolled = () => { if (window.scrollY < 1) window.scrollTo(0, 1); };
+  addEventListener("scroll", () => { if (G && G.running) keepScrolled(); }, { passive: true });
+  // открыто как мини-приложение Telegram: разворачиваем и выключаем «свайп вниз — закрыть»
+  const TG = window.Telegram && window.Telegram.WebApp;
+  if (TG && TG.initData) {
+    try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); TG.setHeaderColor && TG.setHeaderColor("#07090c"); } catch {}
+  }
+
   const joy = { id: null, x: 0, y: 0, dx: 0, dy: 0 };
   const joyEl = $("#joy"), knob = joyEl.querySelector("i");
   cv.addEventListener("pointerdown", (e) => {
@@ -518,7 +526,7 @@
     newGame();
     show(null);
     $("#hud").hidden = false; $("#controls").hidden = false; $("#toast").hidden = true;
-    document.body.classList.add("playing"); scrollTo(0, 0);
+    document.body.classList.add("playing"); keepScrolled();
     $("#ab-pact").classList.remove("cd");
     toast("Продержись до 9:00. Удачи (не поможет)", "info");
     const g = G;
@@ -584,6 +592,7 @@
   };
 
   resize();
+  keepScrolled();
   loadTop();
   // для отладки и проверки: window.__slark
   window.__slark = { get G() { return G; }, start, die, spawn: (k) => spawn(k) };
