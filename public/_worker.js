@@ -206,6 +206,54 @@ function build() {
     await setState(env, "pending", JSON.stringify(pending));
     await flushTelegram(env);
   }
+  // ---------- кнопка «ЗАЕБАТЬ САНЮ» ----------
+  const SANYA_TAG = ""; // юзернейм Сани для отметки, например "@username"
+  const TROLL_DEVICE_GAP = 30 * 1000; // одно устройство — не чаще раза в 30 с
+  const TROLL_GLOBAL_GAP = 5 * 1000;  // всем вместе — не чаще раза в 5 с
+  const TROLLS = [
+    "🚽 Саня, тебя вызывают в туалет. Срочно. Герасим ждёт.",
+    "🐟 Сларк передаёт: «Отпусти меня, я хочу жить».",
+    "⏱ Саня, уже почти 9:00. Ты знаешь, что это значит. Аквадискотека открывает двери.",
+    "🎩 Гарри Луддини, покажи фокус: исчезни из пика Сларка.",
+    "🪦 На кладбище Сларков освободилось место. Догадайся для кого.",
+    "📉 Твой MMR только что позвонил. Спрашивал, когда ты перестанешь.",
+    "🤡 Пуп-пуп! Клоунская доставка. Посылка: напоминание, что ты Саня Туалет.",
+    "🧻 Герасим, свёрток всплыл. Объяснишься?",
+    "🏆 Поздравляем! Ты всё ещё ТОП-1 НЕКР БЕЛОЙ ЦЕРКВИ. Конкурентов по-прежнему 0.",
+    "👶 ЗА ДЕТЕЙ ВИЛЬНЮСА! (Саня, они просили больше не пикать Сларка.)",
+    "🌊 Вражеская команда уже собирается у тебя на линии. Дресс-код: мокрый.",
+    "📜 Valve рассмотрела твою заявку на Сларка. Ответ: нет.",
+    "🔔 Динь-динь! Это просто чтобы ты знал: тебя тут обсуждают.",
+    "🦎 Кобольды-саппорты нафармили больше тебя. Опять.",
+    "🧠 Интеллект: NaN. Ловкость (в туалете): 99. Обновление профиля Сани.",
+    "🚨 Внимание! Саня в сети. Всем держать кнопку Pick подальше от него.",
+    "🐉 Рошан взял отгул, чтобы лично посмотреть, как ты фидишь.",
+    "⚰️ Тургенев переворачивается в гробу каждый раз, когда ты нажимаешь Pick.",
+  ];
+  async function trollCount(env) { return Number((await getState(env, "troll_count")) || 0); }
+  async function troll(env, user) {
+    const now = Date.now();
+    const mine = Number((await getState(env, "troll_dev_" + user.id)) || 0);
+    if (now - mine < TROLL_DEVICE_GAP) return json({ error: "Не так часто, Саня ещё не отошёл. Подожди " + Math.ceil((TROLL_DEVICE_GAP - (now - mine)) / 1000) + " с." }, 429);
+    const last = Number((await getState(env, "troll_last")) || 0);
+    if (now - last < TROLL_GLOBAL_GAP) return json({ error: "Саню сейчас уже кто-то заёбывает. Попробуй через пару секунд." }, 429);
+    await setState(env, "troll_dev_" + user.id, String(now));
+    await setState(env, "troll_last", String(now));
+    const count = (await trollCount(env)) + 1;
+    await setState(env, "troll_count", String(count));
+    let sent = false;
+    if (env.TG_BOT_TOKEN) {
+      const subs = (await env.DB.prepare("SELECT chat_id FROM tg_subscribers").all()).results;
+      const text = (SANYA_TAG ? SANYA_TAG + " " : "") + pick(TROLLS) + "\n\n📣 Саню заебали уже " + count + " " + plural(count, "раз", "раза", "раз") + " · " + SITE;
+      for (const s of subs) {
+        const res = await tg(env, "sendMessage", { chat_id: s.chat_id, text, disable_web_page_preview: true });
+        if (res.ok) sent = true;
+        else if (res.error_code === 403) await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(s.chat_id).run();
+      }
+    }
+    return json({ ok: true, sent, count });
+  }
+
   async function tgWebhook(req, env) {
     if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
     if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
@@ -265,6 +313,7 @@ function build() {
         if (req.method === "GET") {
           if (path === "/api/me") return json({ user });
           if (path === "/api/polls") return listPolls(env, user);
+          if (path === "/api/troll") return json({ count: await trollCount(env) });
           if (path === "/api/petitions") { ctx.waitUntil(flushTelegram(env).catch(() => {})); return listPetitions(env, user); }
         }
         if (req.method === "POST") {
@@ -273,6 +322,7 @@ function build() {
           m = path.match(/^\/api\/petitions\/(\d+)\/sign$/);
           if (m) return write(req, env, (u) => sign(env, ctx, u, Number(m[1])));
           if (path === "/api/petitions") return write(req, env, (u) => createPetition(req, env, u));
+          if (path === "/api/troll") return write(req, env, (u) => troll(env, u));
         }
         return json({ error: "404, как и скилл Сани" }, 404);
       } catch (e) {

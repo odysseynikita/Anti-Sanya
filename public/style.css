@@ -307,3 +307,10 @@ footer { margin-bottom: 70px; }
   background: linear-gradient(180deg, #ffd86b, #f0b429); box-shadow: 0 10px 30px rgba(245,180,41,.35); animation: hintpulse 1.4s ease-in-out infinite; white-space: nowrap; }
 @keyframes hintpulse { 50% { transform: translateX(-50%) scale(1.05); } }
 @media (max-width: 640px) { .music-hint { bottom: 52px; font-size: 13px; } }
+
+.btn.troll { margin-top: 10px; color: #fff; background: linear-gradient(180deg, #ff5a5a, #d6243a); border-color: transparent; box-shadow: 0 8px 24px rgba(214,36,58,.35); font-family: var(--display); letter-spacing: .02em; }
+.btn.troll:hover { filter: brightness(1.08); }
+.btn.troll:active { transform: scale(.98); }
+.btn.troll small { font: 700 12px var(--sans); opacity: .85; margin-left: 6px; }
+.btn.troll.shake { animation: trollshake .4s; }
+@keyframes trollshake { 0%,100% { transform: translateX(0); } 20%,60% { transform: translateX(-6px) rotate(-1deg); } 40%,80% { transform: translateX(6px) rotate(1deg); } }
