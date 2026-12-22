@@ -30,7 +30,7 @@
   const IMG = {};
   for (const k of ["satyr", "centaur", "boar", "troll", "warlock", "dj"]) { IMG[k] = new Image(); IMG[k].src = "game/" + k + ".svg"; }
   IMG.slark = new Image(); IMG.slark.src = "art/slark.webp";
-  IMG.bg = new Image(); IMG.bg.src = "game/arena.jpg";
+  IMG.bg = new Image(); IMG.bg.onload = () => { if (!G || !G.running) draw(); }; IMG.bg.src = "game/arena.jpg";
 
   const DEF = {
     satyr:   { name: "Сатир-токсик",     hp: 110, speed: 95,  r: 38, size: 100,  dmg: 16, says: ["ИЗИ", "ИЗИ ИЗИ", "РЕПОРТ САНЮ", "GG", "?"] },
