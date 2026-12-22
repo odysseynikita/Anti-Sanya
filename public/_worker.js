@@ -210,9 +210,23 @@ function build() {
     if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
     if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
     const upd = await req.json().catch(() => ({}));
+    const mcm = upd.my_chat_member;
+    if (mcm && mcm.chat && mcm.chat.type !== "private") {
+      const st = mcm.new_chat_member && mcm.new_chat_member.status;
+      if (st === "member" || st === "administrator") {
+        await env.DB.prepare("INSERT INTO tg_subscribers (chat_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO NOTHING")
+          .bind(mcm.chat.id, mcm.chat.title || "group", Date.now()).run();
+        await tg(env, "sendMessage", { chat_id: mcm.chat.id, text: "🤡 Всем привет! Я почта сайта «АНТИ САНЯ» от Никиты.\nКаждый раз, когда кто-то подписывает запрет Сане пикать Сларка, я сообщу сюда 🐟\n\n" + SITE, disable_web_page_preview: true });
+        await flushTelegram(env);
+      } else if (st === "left" || st === "kicked") {
+        await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(mcm.chat.id).run();
+      }
+      return json({ ok: true });
+    }
     const msg = upd.message;
     if (!msg || !msg.chat) return json({ ok: true });
     const chat = msg.chat.id, text = String(msg.text || "");
+    const isPrivate = msg.chat.type === "private";
     let reply;
     if (text.startsWith("/start")) {
       await env.DB.prepare("INSERT INTO tg_subscribers (chat_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO NOTHING")
@@ -222,6 +236,7 @@ function build() {
       await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(chat).run();
       reply = "Ок, больше не пишу. Сларк грустит 🐟\nВернуться: /start";
     } else {
+      if (!isPrivate) return json({ ok: true });
       reply = "Я только передаю новости с сайта 🤡\n/stop — отписаться\n" + SITE;
     }
     await tg(env, "sendMessage", { chat_id: chat, text: reply, disable_web_page_preview: true });
@@ -230,7 +245,7 @@ function build() {
   async function tgSetup(env, url) {
     if (!env.TG_BOT_TOKEN) return json({ ok: false, error: "TG_BOT_TOKEN не задан" }, 503);
     const me = await tg(env, "getMe", {});
-    const hook = await tg(env, "setWebhook", { url: url.origin + "/tg/webhook", secret_token: await tgSecret(env), allowed_updates: ["message"], drop_pending_updates: true });
+    const hook = await tg(env, "setWebhook", { url: url.origin + "/tg/webhook", secret_token: await tgSecret(env), allowed_updates: ["message", "my_chat_member"], drop_pending_updates: true });
     const subs = await env.DB.prepare("SELECT COUNT(*) AS n FROM tg_subscribers").first();
     return json({ ok: !!(me.ok && hook.ok), bot: me.result ? "@" + me.result.username : null, webhook: hook.description || null, subscribers: subs.n });
   }
