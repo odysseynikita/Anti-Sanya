@@ -378,6 +378,151 @@ function build() {
     return json({ ok: true, sent });
   }
 
+  // ---------- доска позора: скрины ----------
+  const SHOT_MAX_BYTES = 700 * 1024;
+  const SHOTS_PER_DAY = 3;
+  const SHOT_REPORTS_HIDE = 5;
+  const SHOT_CATS = { slark: "🐟 Сларк", aqua: "🪩 Аквадискотека", wc: "🚽 Туалет", luddini: "🎩 Луддини", other: "🤷 Другое" };
+  const TOMATO_MILESTONES = [25, 50, 100, 250];
+  function cleanCaption(s) {
+    s = String(s || "").replace(/https?:\S*|www\.\S*|t\.me\S*|@\S+/gi, "").replace(/[<>]/g, "");
+    s = s.replace(/\s+/g, " ").trim().slice(0, 140);
+    return s.replace(BAD, "***");
+  }
+  function imgKind(bytes) {
+    const b = bytes;
+    if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+    if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+    if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+    return null;
+  }
+  async function shotAuthor(env, user) {
+    const g = await env.DB.prepare("SELECT name FROM game_scores WHERE user_id = ?").bind(user.id).first();
+    return (g && g.name) || user.name;
+  }
+  async function listShots(env, user, sort) {
+    const base = "SELECT s.id, s.caption, s.cat, s.author, s.w, s.h, s.mime, s.created_at, " +
+      "(SELECT COUNT(*) FROM shot_tomatoes t WHERE t.shot_id = s.id) AS tomatoes, " +
+      "EXISTS(SELECT 1 FROM shot_tomatoes t WHERE t.shot_id = s.id AND t.user_id = ?) AS mine, " +
+      "EXISTS(SELECT 1 FROM shot_reports r WHERE r.shot_id = s.id AND r.user_id = ?) AS reported " +
+      "FROM shots s WHERE s.hidden = 0";
+    const uid = user ? user.id : -1;
+    const weekAgo = Date.now() - 7 * 86400000;
+    let q;
+    if (sort === "new") q = env.DB.prepare(base + " ORDER BY s.created_at DESC LIMIT 40").bind(uid, uid);
+    else if (sort === "fame") q = env.DB.prepare(base + " ORDER BY tomatoes DESC, s.created_at DESC LIMIT 40").bind(uid, uid);
+    else q = env.DB.prepare(base + " AND s.created_at > ? ORDER BY tomatoes DESC, s.created_at DESC LIMIT 40").bind(uid, uid, weekAgo);
+    const list = (await q.all()).results;
+    const top = await env.DB.prepare(
+      "SELECT s.id, (SELECT COUNT(*) FROM shot_tomatoes t WHERE t.shot_id = s.id) AS n FROM shots s WHERE s.hidden = 0 AND s.created_at > ? ORDER BY n DESC, s.created_at ASC LIMIT 1"
+    ).bind(weekAgo).first();
+    const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM shots WHERE hidden = 0").first();
+    return json({ shots: list, weekTop: top && top.n > 0 ? top.id : null, total: total.n });
+  }
+  async function serveShot(env, ctx, url, id) {
+    const cache = caches.default, key = new Request(url.origin + "/shots/" + id);
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    const row = await env.DB.prepare("SELECT img, mime FROM shots WHERE id = ? AND hidden = 0").bind(id).first();
+    if (!row) return new Response("Скрин утонул", { status: 404 });
+    const res = new Response(new Uint8Array(row.img), { headers: { "content-type": row.mime, "cache-control": "public, max-age=3600" } });
+    ctx.waitUntil(cache.put(key, res.clone()));
+    return res;
+  }
+  async function createShot(req, env, ctx, user) {
+    let form;
+    try { form = await req.formData(); } catch { return json({ error: "Не удалось прочитать картинку." }, 400); }
+    const file = form.get("image");
+    if (!file || typeof file === "string") return json({ error: "Приложи скрин." }, 400);
+    if (file.size > SHOT_MAX_BYTES) return json({ error: "Скрин слишком большой (больше 700 КБ даже после сжатия)." }, 413);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const mime = imgKind(bytes);
+    if (!mime) return json({ error: "Это не картинка. Нужен скрин: JPG, PNG или WebP." }, 400);
+    const caption = cleanCaption(form.get("caption"));
+    if (caption.length < 3) return json({ error: "Подпись от 3 до 140 символов, без ссылок." }, 400);
+    const cat = SHOT_CATS[form.get("cat")] ? String(form.get("cat")) : "other";
+    const w = Math.max(1, Math.min(4000, Number(form.get("w")) || 16)), h = Math.max(1, Math.min(4000, Number(form.get("h")) || 9));
+    const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM shots WHERE user_id = ? AND created_at > ?").bind(user.id, Date.now() - 86400000).first();
+    if (recent.n >= SHOTS_PER_DAY) return json({ error: "Не больше 3 скринов в день. Саня, конечно, даёт поводы чаще, но всё же." }, 429);
+    const author = await shotAuthor(env, user);
+    const row = await env.DB.prepare(
+      "INSERT INTO shots (user_id, author, caption, cat, mime, w, h, img, created_at, hidden, reports, tg_milestone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0) RETURNING id"
+    ).bind(user.id, author, caption, cat, mime, w, h, bytes, Date.now()).first();
+    ctx.waitUntil(announceShot(env, row.id, bytes, mime, caption, cat, author).catch((e) => console.error("tg shot", e)));
+    return json({ ok: true, id: row.id });
+  }
+  async function announceShot(env, id, bytes, mime, caption, cat, author) {
+    if (!env.TG_BOT_TOKEN) return;
+    const subs = (await env.DB.prepare("SELECT chat_id FROM tg_subscribers").all()).results;
+    if (!subs.length) return;
+    const head = pick([
+      "📌 Саня, на доску позора повесили новое доказательство:",
+      "📸 Вещдок №" + id + " приобщён к делу Сани:",
+      "🚨 Срочно! Кто-то заскринил Саню в естественной среде обитания:",
+      "🍅 Новая мишень для помидоров. Позирует Саня:",
+      "🧻 Герасим, это уже не утопить. На доске позора новый скрин:",
+      "🎩 Гарри Луддини не успел исчезнуть. Его заскринили:",
+    ]);
+    const text = head + "\n«" + caption + "»\n" + SHOT_CATS[cat] + " · " + author + "\n\n🍅 Кинуть помидор: " + SITE + "/#shame";
+    for (const s of subs) {
+      const fd = new FormData();
+      fd.append("chat_id", String(s.chat_id));
+      fd.append("caption", text);
+      fd.append("photo", new Blob([bytes], { type: mime }), "shot." + mime.split("/")[1]);
+      const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", { method: "POST", body: fd });
+      const res = await r.json().catch(() => ({}));
+      if (!res.ok && res.error_code === 403) await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(s.chat_id).run();
+    }
+  }
+  async function tomatoShot(env, ctx, user, id) {
+    const s = await env.DB.prepare("SELECT id, caption, tg_milestone FROM shots WHERE id = ? AND hidden = 0").bind(id).first();
+    if (!s) return json({ error: "Скрин уже смыли." }, 404);
+    const had = await env.DB.prepare("SELECT 1 AS x FROM shot_tomatoes WHERE shot_id = ? AND user_id = ?").bind(id, user.id).first();
+    if (had) await env.DB.prepare("DELETE FROM shot_tomatoes WHERE shot_id = ? AND user_id = ?").bind(id, user.id).run();
+    else await env.DB.prepare("INSERT OR IGNORE INTO shot_tomatoes (shot_id, user_id, created_at) VALUES (?, ?, ?)").bind(id, user.id, Date.now()).run();
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM shot_tomatoes WHERE shot_id = ?").bind(id).first()).n;
+    const ms = TOMATO_MILESTONES.filter((m) => n >= m).pop() || 0;
+    if (!had && ms > s.tg_milestone) {
+      await env.DB.prepare("UPDATE shots SET tg_milestone = ? WHERE id = ?").bind(ms, id).run();
+      const short = s.caption.length > 60 ? s.caption.slice(0, 57) + "…" : s.caption;
+      const text = "🍅".repeat(Math.min(5, ms / 25 + 2)) + " " + pick([
+        "Скрин «" + short + "» закидали уже " + ms + " помидорами. Саня, это уже не позор, это наследие.",
+        ms + " помидоров в скрин «" + short + "». Овощебаза Белой Церкви объявила дефицит.",
+        "«" + short + "» — " + ms + " помидоров. Музей Сани просит оригинал для экспозиции.",
+        "Счёт " + ms + ":0 в пользу помидоров. Скрин «" + short + "» официально стал классикой.",
+      ]) + "\n\n" + SITE + "/#shame";
+      ctx.waitUntil(tgBroadcast(env, text).catch(() => {}));
+    }
+    return json({ ok: true, tomatoes: n, mine: !had });
+  }
+  async function reportShot(env, url, user, id) {
+    const s = await env.DB.prepare("SELECT id FROM shots WHERE id = ? AND hidden = 0").bind(id).first();
+    if (!s) return json({ ok: true, hidden: true });
+    await env.DB.prepare("INSERT OR IGNORE INTO shot_reports (shot_id, user_id, created_at) VALUES (?, ?, ?)").bind(id, user.id, Date.now()).run();
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM shot_reports WHERE shot_id = ?").bind(id).first()).n;
+    const hidden = n >= SHOT_REPORTS_HIDE;
+    await env.DB.prepare("UPDATE shots SET reports = ?, hidden = ? WHERE id = ?").bind(n, hidden ? 1 : 0, id).run();
+    if (hidden) await caches.default.delete(new Request(url.origin + "/shots/" + id));
+    return json({ ok: true, hidden });
+  }
+  async function adminDeleteShot(req, env, url, id) {
+    const key = await getState(env, "admin_key");
+    if (!key || req.headers.get("x-admin-key") !== key) return json({ error: "Только для Никиты." }, 403);
+    await env.DB.prepare("DELETE FROM shot_tomatoes WHERE shot_id = ?").bind(id).run();
+    await env.DB.prepare("DELETE FROM shot_reports WHERE shot_id = ?").bind(id).run();
+    await env.DB.prepare("DELETE FROM shots WHERE id = ?").bind(id).run();
+    await caches.default.delete(new Request(url.origin + "/shots/" + id));
+    return json({ ok: true });
+  }
+  async function tgBroadcast(env, text) {
+    if (!env.TG_BOT_TOKEN) return;
+    const subs = (await env.DB.prepare("SELECT chat_id FROM tg_subscribers").all()).results;
+    for (const s of subs) {
+      const res = await tg(env, "sendMessage", { chat_id: s.chat_id, text, disable_web_page_preview: true });
+      if (!res.ok && res.error_code === 403) await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(s.chat_id).run();
+    }
+  }
+
   async function tgWebhook(req, env) {
     if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
     if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
@@ -430,6 +575,8 @@ function build() {
       try {
         if (path === "/tg/webhook" && req.method === "POST") return tgWebhook(req, env);
         if (path === "/tg/setup") return tgSetup(env, url);
+        const shotImg = path.match(/^\/shots\/(\d+)$/);
+        if (shotImg && req.method === "GET") return serveShot(env, ctx, url, Number(shotImg[1]));
         if (!path.startsWith("/api/")) return serveStatic(req, env, ctx, url);
         if (req.method !== "GET" && !sameOrigin(req, url)) return json({ error: "Чужой сайт. Не балуйся." }, 403);
         const user = await getUser(req, env);
@@ -439,6 +586,7 @@ function build() {
           if (path === "/api/polls") return listPolls(env, user);
           if (path === "/api/troll") return json({ count: await trollCount(env) });
           if (path === "/api/game/top") return json(await gameTop(env, user));
+          if (path === "/api/shots") return listShots(env, user, url.searchParams.get("sort"));
           if (path === "/api/petitions") { ctx.waitUntil(flushTelegram(env).catch(() => {})); return listPetitions(env, user); }
         }
         if (req.method === "POST") {
@@ -452,6 +600,11 @@ function build() {
           if (path === "/api/game/finish") return write(req, env, (u) => gameFinish(req, env, u));
           if (path === "/api/game/name") return write(req, env, (u) => gameName(req, env, u));
           if (path === "/api/game/brag") return write(req, env, (u) => gameBrag(req, env, u));
+          if (path === "/api/shots") return write(req, env, (u) => createShot(req, env, ctx, u));
+          m = path.match(/^\/api\/shots\/(\d+)\/(tomato|report|delete)$/);
+          if (m && m[2] === "tomato") return write(req, env, (u) => tomatoShot(env, ctx, u, Number(m[1])));
+          if (m && m[2] === "report") return write(req, env, (u) => reportShot(env, url, u, Number(m[1])));
+          if (m && m[2] === "delete") return adminDeleteShot(req, env, url, Number(m[1]));
         }
         return json({ error: "404, как и скилл Сани" }, 404);
       } catch (e) {

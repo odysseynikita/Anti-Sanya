@@ -69,3 +69,29 @@ CREATE TABLE IF NOT EXISTS game_scores (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS game_scores_best ON game_scores (best DESC, updated_at);
+
+-- Доска позора: скрины
+CREATE TABLE IF NOT EXISTS shots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  author TEXT NOT NULL,
+  caption TEXT NOT NULL,
+  cat TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  w INTEGER, h INTEGER,
+  img BLOB NOT NULL,
+  created_at INTEGER NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  reports INTEGER NOT NULL DEFAULT 0,
+  tg_milestone INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS shots_created ON shots (hidden, created_at);
+CREATE INDEX IF NOT EXISTS shots_user ON shots (user_id, created_at);
+CREATE TABLE IF NOT EXISTS shot_tomatoes (
+  shot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL,
+  PRIMARY KEY (shot_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS shot_reports (
+  shot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL,
+  PRIMARY KEY (shot_id, user_id)
+);

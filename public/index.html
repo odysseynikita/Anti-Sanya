@@ -61,6 +61,7 @@
   <a class="logo" href="#top"><span>АНТИ</span> САНЯ</a>
   <nav>
     <a href="#dossier-sec">Досье</a>
+    <a href="#shame">Позор</a>
     <a href="#polls-sec">Голосования</a>
     <a href="#pet-sec">Петиции</a>
   </nav>
@@ -120,6 +121,18 @@
     </div>
   </section>
 
+  <!-- ДОСКА ПОЗОРА -->
+  <section class="sec" id="shame">
+    <h2 data-over="ВЕЩЕСТВЕННЫЕ ДОКАЗАТЕЛЬСТВА">Доска позора</h2>
+    <div class="cork">
+      <div class="shame-tabs" id="shame-tabs">
+        <button data-sort="week" class="on">🔥 Неделя</button><button data-sort="new">🆕 Свежие</button><button data-sort="fame">🏛 Слава</button>
+      </div>
+      <div class="shots" id="shots"><div class="shots-empty">Загружаю доказательства…</div></div>
+      <button class="btn troll xl shot-add" id="shot-add">📸 Приложить скрин</button>
+    </div>
+  </section>
+
   <!-- ГОЛОСОВАНИЯ -->
   <section class="sec" id="polls-sec">
     <h2 data-over="ГОЛОСОВАНИЕ">Народный референдум</h2>
@@ -147,6 +160,27 @@
   </footer>
 </main>
 
+<!-- доска позора: загрузка скрина -->
+<div id="shot-modal" class="modal" hidden>
+  <div class="modal-box panel shot-box">
+    <button class="close" id="shot-close" aria-label="Закрыть">✕</button>
+    <h3>Приложи <span>доказательство</span></h3>
+    <label class="drop" id="shot-drop">
+      <input type="file" accept="image/*" id="shot-file" hidden>
+      <div class="drop-empty" id="shot-empty">📸 Выбрать скрин<small>из галереи · или вставь Ctrl+V</small></div>
+      <img id="shot-prev" alt="" hidden>
+    </label>
+    <textarea id="shot-cap" maxlength="140" rows="2" placeholder="Подпись: что тут натворил Саня"></textarea>
+    <div class="cap-n"><span id="shot-n">0</span> / 140</div>
+    <div class="shot-cats" id="shot-cats">
+      <button data-cat="slark" class="on">🐟 Сларк</button><button data-cat="aqua">🪩 Аквадискотека</button><button data-cat="wc">🚽 Туалет</button><button data-cat="luddini">🎩 Луддини</button><button data-cat="other">🤷 Другое</button>
+    </div>
+    <button class="btn troll xl" id="shot-send">📌 Приколоть на доску</button>
+    <div class="shot-rules">Скрин сразу появится на доске и уйдёт Сане в чат. До 3 скринов в день с телефона. Скрин, на который пожалуются 5 человек, скроется.</div>
+  </div>
+</div>
+<div id="lightbox" class="lightbox" hidden><img id="lb-img" alt=""><div id="lb-cap"></div></div>
+
 <!-- модалка для меток карты -->
 <div id="modal" class="modal" hidden>
   <div class="modal-box panel">
@@ -166,5 +200,6 @@
 <script type="module" src="map3d.js"></script>
 <script src="aqua-music.js"></script>
 <script src="app.js"></script>
+<script src="shame.js"></script>
 </body>
 </html>
