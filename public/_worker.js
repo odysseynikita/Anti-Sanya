@@ -147,7 +147,22 @@ function build() {
   }
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   async function tgSecret(env) { return (await sha("tg:" + env.TG_BOT_TOKEN)).slice(0, 32); }
+  // Отметка Сани: у него нет юзернейма, поэтому отмечаем по ID (text_mention).
+  // ID бот запоминает, когда в общем чате ответят на сообщение Сани командой /eto_sanya.
+  const TAG_TEXT = "Саня";
+  async function sanyaTag(env) {
+    const id = Number(await getState(env, "sanya_id"));
+    return id ? { id, prefix: TAG_TEXT + ", ", entity: { type: "text_mention", offset: 0, length: TAG_TEXT.length, user: { id, is_bot: false, first_name: TAG_TEXT } } } : null;
+  }
   async function tg(env, method, payload) {
+    if (method === "sendMessage" && payload.tag !== false && Number(payload.chat_id) < 0) {
+      const t = await sanyaTag(env);
+      if (t) {
+        const shift = t.prefix.length;
+        payload = { ...payload, text: t.prefix + payload.text, entities: [t.entity].concat((payload.entities || []).map((e) => ({ ...e, offset: e.offset + shift }))) };
+      }
+    }
+    delete payload.tag;
     const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/" + method, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
     });
@@ -467,7 +482,9 @@ function build() {
     for (const s of subs) {
       const fd = new FormData();
       fd.append("chat_id", String(s.chat_id));
-      fd.append("caption", text);
+      const t = Number(s.chat_id) < 0 ? await sanyaTag(env) : null;
+      fd.append("caption", t ? t.prefix + text : text);
+      if (t) fd.append("caption_entities", JSON.stringify([t.entity]));
       fd.append("photo", new Blob([bytes], { type: mime }), "shot." + mime.split("/")[1]);
       const r = await fetch("https://api.telegram.org/bot" + env.TG_BOT_TOKEN + "/sendPhoto", { method: "POST", body: fd });
       const res = await r.json().catch(() => ({}));
@@ -626,6 +643,19 @@ function build() {
       await env.DB.prepare("INSERT INTO tg_subscribers (chat_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO NOTHING")
         .bind(chat, (msg.from && msg.from.first_name) || "", Date.now()).run();
       reply = "🤡 Привет! Это почта сайта «АНТИ САНЯ» от Никиты.\nКаждый раз, когда кто-то подписывает запрет твоего пика Сларка, я сообщу 🐟\nНе хочешь получать — отправь /stop.\n\n" + SITE;
+    } else if (/^\/eto_?sanya(@\w+)?\b/i.test(text)) {
+      const target = msg.reply_to_message && msg.reply_to_message.from;
+      if (isPrivate) reply = "Это работает только в общем чате с Саней: ответь на любое его сообщение командой /eto_sanya";
+      else if (!target || target.is_bot) reply = "Ответь этой командой на любое сообщение Сани, чтобы я понял, кто тут Саня 🕵️";
+      else {
+        await setState(env, "sanya_id", String(target.id));
+        await setState(env, "sanya_name", String(target.first_name || ""));
+        await tg(env, "sendMessage", { chat_id: chat, text: "🫡 Принято. Теперь я буду отмечать тебя в каждом сообщении. Отключить: /ne_sanya", disable_web_page_preview: true });
+        return json({ ok: true });
+      }
+    } else if (/^\/ne_?sanya(@\w+)?\b/i.test(text)) {
+      await setState(env, "sanya_id", "0");
+      reply = "Ок, больше не отмечаю Саню. Пусть спит спокойно 😴";
     } else if (text.startsWith("/stop")) {
       await env.DB.prepare("DELETE FROM tg_subscribers WHERE chat_id = ?").bind(chat).run();
       reply = "Ок, больше не пишу. Сларк грустит 🐟\nВернуться: /start";
@@ -633,7 +663,7 @@ function build() {
       if (!isPrivate) return json({ ok: true });
       reply = "Я только передаю новости с сайта 🤡\n/stop — отписаться\n" + SITE;
     }
-    await tg(env, "sendMessage", { chat_id: chat, text: reply, disable_web_page_preview: true });
+    await tg(env, "sendMessage", { chat_id: chat, text: reply, disable_web_page_preview: true, tag: false });
     return json({ ok: true });
   }
   async function tgSetup(env, url) {
