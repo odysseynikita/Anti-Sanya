@@ -644,9 +644,12 @@ function build() {
         .bind(chat, (msg.from && msg.from.first_name) || "", Date.now()).run();
       reply = "🤡 Привет! Это почта сайта «АНТИ САНЯ» от Никиты.\nКаждый раз, когда кто-то подписывает запрет твоего пика Сларка, я сообщу 🐟\nНе хочешь получать — отправь /stop.\n\n" + SITE;
     } else if (/^\/eto_?sanya(@\w+)?\b/i.test(text)) {
-      const target = msg.reply_to_message && msg.reply_to_message.from;
-      if (isPrivate) reply = "Это работает только в общем чате с Саней: ответь на любое его сообщение командой /eto_sanya";
-      else if (!target || target.is_bot) reply = "Ответь этой командой на любое сообщение Сани, чтобы я понял, кто тут Саня 🕵️";
+      // кто Саня: отметка в самой команде (работает всегда) → ответ на его сообщение → «внешний» ответ
+      const ment = (msg.entities || []).find((e) => e.type === "text_mention" && e.user && !e.user.is_bot);
+      const ext = msg.external_reply && msg.external_reply.origin && msg.external_reply.origin.sender_user;
+      const target = (ment && ment.user) || (msg.reply_to_message && msg.reply_to_message.from) || ext || null;
+      if (isPrivate) reply = "Это работает только в общем чате с Саней.";
+      else if (!target || target.is_bot) reply = "Не понял, кто тут Саня 🕵️ Напиши /eto_sanya@anti_sanya_tualet_bot, потом поставь пробел, набери @ и выбери Саню из списка участников.";
       else {
         await setState(env, "sanya_id", String(target.id));
         await setState(env, "sanya_name", String(target.first_name || ""));
