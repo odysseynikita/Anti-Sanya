@@ -523,6 +523,83 @@ function build() {
     }
   }
 
+  // ---------- «Пнуть Саню»: общий Сларк на 100 пинков ----------
+  const KICK_HP = 100;
+  const KICK_COOLDOWN = 5 * 60 * 1000;
+  const KICK_RESPAWN = 5 * 60 * 1000;
+  async function kickState(env, ctx, user) {
+    let hp = await getState(env, "kick_hp");
+    if (hp === null) { await setState(env, "kick_hp", String(KICK_HP)); hp = KICK_HP; }
+    hp = Number(hp);
+    const deadUntil = Number((await getState(env, "kick_dead_until")) || 0);
+    if (hp <= 0 && deadUntil && Date.now() >= deadUntil) {
+      // воскрешение: срабатывает один раз, у того запроса, который первым его заметил
+      const r = await env.DB.prepare("UPDATE tg_state SET v = ? WHERE k = 'kick_hp' AND CAST(v AS INTEGER) <= 0 RETURNING v").bind(String(KICK_HP)).first();
+      if (r) {
+        await setState(env, "kick_dead_until", "0");
+        if (ctx) ctx.waitUntil(tgBroadcast(env, pick([
+          "🔄 Сларк Сани воскрес в таверне. 100 жизней, 0 выводов. Сапоги наготове 🥾",
+          "🧟 Сларк Сани снова с нами. Помнит всё, не исправил ничего. Можно пинать.",
+          "🔔 Респавн! Саня опять взял Сларка. Очередь на пинки открыта 🥾",
+        ]) + "\n\n" + SITE).catch(() => {}));
+      }
+      hp = KICK_HP;
+    }
+    const st = {
+      hp: Math.max(0, hp), max: KICK_HP,
+      deaths: Number((await getState(env, "kick_deaths")) || 0),
+      total: Number((await getState(env, "kick_total")) || 0),
+      deadUntil: hp <= 0 ? Number((await getState(env, "kick_dead_until")) || 0) : 0,
+      killer: await getState(env, "kick_killer"),
+      mine: 0, wait: 0, now: Date.now(),
+    };
+    if (user) {
+      st.mine = Number((await getState(env, "kick_n_" + user.id)) || 0);
+      const last = Number((await getState(env, "kick_dev_" + user.id)) || 0);
+      st.wait = Math.max(0, last + KICK_COOLDOWN - Date.now());
+    }
+    return st;
+  }
+  async function kick(env, ctx, user) {
+    const st = await kickState(env, ctx, user);
+    if (st.hp <= 0) return json({ error: "Сларк уже мёртв. Пинать трупы — это уже к Сане на линию.", ...st }, 409);
+    if (st.wait > 0) return json({ error: "Сапог перезаряжается. Следующий пинок через " + fmt(Math.ceil(st.wait / 1000)) + ".", ...st }, 429);
+    const r = await env.DB.prepare("UPDATE tg_state SET v = CAST(CAST(v AS INTEGER) - 1 AS TEXT) WHERE k = 'kick_hp' AND CAST(v AS INTEGER) > 0 RETURNING v").first();
+    if (!r) return json({ error: "Не успел: Сларка только что добили.", ...st }, 409);
+    const hp = Number(r.v), now = Date.now();
+    await setState(env, "kick_dev_" + user.id, String(now));
+    const mine = st.mine + 1;
+    await setState(env, "kick_n_" + user.id, String(mine));
+    const total = st.total + 1;
+    await setState(env, "kick_total", String(total));
+    const who = await shotAuthor(env, user);
+    let text, deaths = st.deaths, killer = st.killer, deadUntil = 0;
+    if (hp <= 0) {
+      deaths += 1; killer = who; deadUntil = now + KICK_RESPAWN;
+      await setState(env, "kick_deaths", String(deaths));
+      await setState(env, "kick_killer", who);
+      await setState(env, "kick_dead_until", String(deadUntil));
+      text = pick([
+        "💀 Сларк Сани запинан насмерть! 100-й пинок нанёс " + who + ". Это уже " + deaths + "-я смерть. Воскреснет через 5 минут.",
+        "🪦 ЗДЕСЬ ЛЕЖИТ СЛАРК САНИ. Причина смерти: 100 пинков. Добил: " + who + ". Смерть №" + deaths + ". Респавн через 5 минут.",
+        "🥾💀 " + who + " добил Саниного Сларка. Смерть №" + deaths + ". Саня, ты даже в виде пиналки фидишь.",
+      ]);
+    } else {
+      const left = hp + " " + plural(hp, "пинок", "пинка", "пинков");
+      text = pick([
+        "🥾 " + who + " пнул Саню. Сларку осталось " + left + ".",
+        "🥾 БАМ! " + who + " отвесил Сане пинка. До смерти Сларка " + left + ".",
+        "🥾 Пинок №" + total + " от " + who + ". Сларк держится, но плохо: " + left + ".",
+        "🥾 " + who + " пнул Саню прямо в сплитпуш. Осталось " + left + ".",
+        "🥾 Саня получил сапогом от " + who + ". Сларк просит передать маме, что фидил. Осталось " + left + ".",
+        "🥾 " + who + ": +1 пинок в копилку. Сларку осталось " + left + ". ЗА ДЕТЕЙ ВИЛЬНЮСА!",
+      ]);
+      if (hp <= 10) text += " Сларк при смерти 🩹";
+    }
+    ctx.waitUntil(tgBroadcast(env, (SANYA_TAG ? SANYA_TAG + " " : "") + text + "\n\n🥾 Пнуть: " + SITE + "/#kick").catch(() => {}));
+    return json({ ok: true, hp, max: KICK_HP, deaths, total, mine, killer, deadUntil, wait: KICK_COOLDOWN, now, killed: hp <= 0 });
+  }
+
   async function tgWebhook(req, env) {
     if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
     if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
@@ -587,6 +664,7 @@ function build() {
           if (path === "/api/troll") return json({ count: await trollCount(env) });
           if (path === "/api/game/top") return json(await gameTop(env, user));
           if (path === "/api/shots") return listShots(env, user, url.searchParams.get("sort"));
+          if (path === "/api/kick") return json(await kickState(env, ctx, user));
           if (path === "/api/petitions") { ctx.waitUntil(flushTelegram(env).catch(() => {})); return listPetitions(env, user); }
         }
         if (req.method === "POST") {
@@ -601,6 +679,7 @@ function build() {
           if (path === "/api/game/name") return write(req, env, (u) => gameName(req, env, u));
           if (path === "/api/game/brag") return write(req, env, (u) => gameBrag(req, env, u));
           if (path === "/api/shots") return write(req, env, (u) => createShot(req, env, ctx, u));
+          if (path === "/api/kick") return write(req, env, (u) => kick(env, ctx, u));
           m = path.match(/^\/api\/shots\/(\d+)\/(tomato|report|delete)$/);
           if (m && m[2] === "tomato") return write(req, env, (u) => tomatoShot(env, ctx, u, Number(m[1])));
           if (m && m[2] === "report") return write(req, env, (u) => reportShot(env, url, u, Number(m[1])));

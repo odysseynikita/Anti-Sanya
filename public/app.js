@@ -140,17 +140,6 @@ function renderFeatured(list) {
   });
 }
 
-// ---------- кнопка «ЗАЕБАТЬ САНЮ» ----------
-function setTrollCount(n) { if (n) $("#troll-count").textContent = "· уже " + n + " раз"; }
-async function loadTroll() { try { setTrollCount((await api("/api/troll")).count); } catch {} }
-$("#troll-btn").onclick = () => requireLogin(async () => {
-  const b = $("#troll-btn");
-  b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake");
-  const r = await api("/api/troll", { method: "POST" });
-  setTrollCount(r.count);
-  notice(r.sent ? "📣 Доставлено. Саня уже вздрогнул." : "📣 Принято! Саня получит, как только бот окажется в чате.");
-});
-
 async function loadPetitions() {
   const list = await api("/api/petitions");
   renderFeatured(list);
@@ -218,6 +207,6 @@ if (bgMusic) { aquaMusic.start(); setTimeout(updateMusicUI, 600); } else updateM
 (async () => {
   try {
     await loadMe();
-    await Promise.all([loadPolls(), loadPetitions(), loadTroll()]);
+    await Promise.all([loadPolls(), loadPetitions()]);
   } catch (e) { notice(e.message); }
 })();

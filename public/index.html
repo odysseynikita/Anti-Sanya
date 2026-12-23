@@ -83,7 +83,7 @@
         <div class="progress big"><div id="feat-bar" style="width:0%"></div></div>
       </div>
       <button class="btn gold xl" id="feat-sign">✍️ Подписать петицию</button>
-      <button class="btn troll xl" id="troll-btn">📣 ЗАЕБАТЬ САНЮ <small id="troll-count"></small></button>
+      <button class="btn troll xl kick-open" id="kick-open">🥾 ПНУТЬ САНЮ <small id="kick-left"></small></button>
       <div class="hero-foot">
         <span class="chip">🏆 ТОП-1 НЕКР БЕЛОЙ ЦЕРКВИ</span>
         <span class="chip">⏱ до аквадискотеки <b class="timer" id="aqua">09:00</b></span>
@@ -160,6 +160,31 @@
   </footer>
 </main>
 
+<!-- «Пнуть Саню» -->
+<div id="kick-modal" class="modal" hidden>
+  <div class="modal-box panel kick-box">
+    <button class="close" id="kick-close" aria-label="Закрыть">✕</button>
+    <div class="kick-title" id="kick-title">🥾 ПНУТЬ <b>САНЮ</b></div>
+    <div class="kick-hp"><i id="kick-bar"></i><span id="kick-hptext">❤️ 100 / 100 пинков до смерти</span></div>
+    <div class="kick-sub" id="kick-sub"></div>
+    <div class="kick-stage" id="kick-stage">
+      <div class="kick-slark" id="kick-slark"><img src="art/slark.webp" alt="Санин Сларк"><span class="aid a1">🩹</span><span class="aid a2">🩹</span><span class="aid a3">🩹</span></div>
+      <svg class="kick-boot" id="kick-boot" viewBox="0 0 160 120" aria-hidden="true">
+        <path d="M38 6 h46 v58 q0 6 6 8 l42 12 q20 6 20 24 v4 h-118 q-6 0 -6 -6 v-14 z" fill="#5a3418" stroke="#1d0f05" stroke-width="5" stroke-linejoin="round"/>
+        <rect x="34" y="2" width="54" height="14" rx="5" fill="#3a200c" stroke="#1d0f05" stroke-width="5"/>
+        <path d="M30 104 h124 v8 q0 4 -4 4 h-118 q-4 0 -4 -4 z" fill="#1d0f05"/>
+        <path d="M50 30 l24 0 M50 42 l24 0 M50 54 l24 0" stroke="#e9d9b0" stroke-width="4" stroke-linecap="round"/>
+        <path d="M96 78 q20 4 34 12" stroke="#7a4a24" stroke-width="5" fill="none" stroke-linecap="round"/>
+      </svg>
+      <div class="kick-grave" id="kick-grave" hidden><div class="stone">ЗДЕСЬ ЛЕЖИТ<br>СЛАРК САНИ<small>запинан насмерть</small><small id="kick-graven"></small></div></div>
+    </div>
+    <div class="kick-dead" id="kick-dead" hidden></div>
+    <button class="btn troll xl" id="kick-btn">🥾 ПНУТЬ</button>
+    <a class="btn gold xl" id="kick-pet" href="#top" hidden>✍️ Подписать запрет Сларка</a>
+    <div class="kick-foot" id="kick-foot">Один пинок раз в 5 минут с телефона. Каждый пинок бот сообщает Сане.</div>
+  </div>
+</div>
+
 <!-- доска позора: загрузка скрина -->
 <div id="shot-modal" class="modal" hidden>
   <div class="modal-box panel shot-box">
@@ -201,5 +226,6 @@
 <script src="aqua-music.js"></script>
 <script src="app.js"></script>
 <script src="shame.js"></script>
+<script src="kick.js"></script>
 </body>
 </html>
