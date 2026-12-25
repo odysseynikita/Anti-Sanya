@@ -617,6 +617,83 @@ function build() {
     return json({ ok: true, hp, max: KICK_HP, deaths, total, mine, killer, deadUntil, wait: KICK_COOLDOWN, now, killed: hp <= 0 });
   }
 
+  // ---------- слоты «Однорукий Саня» ----------
+  const SLOT_START = 1000, SLOT_REFILL = 500, SLOT_REFILL_AFTER = 60 * 60 * 1000;
+  const SLOT_SYMS = [["wr", 1], ["storm", 3], ["am", 4], ["necro", 4], ["slark", 5], ["wc", 6], ["boot", 8]];
+  const SLOT_PAY = { wr: 50, storm: 20, am: 15, necro: 15, wc: 8, boot: 5 };
+  const SLOT_NAMES = { wr: "Виндрейнджера", storm: "Шторма", am: "Антимага", necro: "Некрофоса", slark: "Сларка", wc: "туалета", boot: "сапога" };
+  function slotRoll() {
+    const total = SLOT_SYMS.reduce((a, s) => a + s[1], 0);
+    const r = new Uint32Array(1); crypto.getRandomValues(r);
+    let x = r[0] % total;
+    for (const [k, w] of SLOT_SYMS) { if (x < w) return k; x -= w; }
+    return "boot";
+  }
+  async function slotRow(env, user) {
+    let row = await env.DB.prepare("SELECT bank, broke_at, best, spins FROM slot_banks WHERE user_id = ?").bind(user.id).first();
+    if (!row) {
+      await env.DB.prepare("INSERT INTO slot_banks (user_id, name, bank, broke_at, best, spins, updated_at) VALUES (?, ?, ?, 0, ?, 0, ?) ON CONFLICT(user_id) DO NOTHING")
+        .bind(user.id, await shotAuthor(env, user), SLOT_START, SLOT_START, Date.now()).run();
+      row = { bank: SLOT_START, broke_at: 0, best: SLOT_START, spins: 0 };
+    }
+    if (row.bank <= 0 && row.broke_at && Date.now() - row.broke_at >= SLOT_REFILL_AFTER) {
+      await env.DB.prepare("UPDATE slot_banks SET bank = ?, broke_at = 0, updated_at = ? WHERE user_id = ? AND bank <= 0").bind(SLOT_REFILL, Date.now(), user.id).run();
+      row = { ...row, bank: SLOT_REFILL, broke_at: 0, refilled: true };
+    }
+    return row;
+  }
+  async function slotInfo(env, user, row) {
+    const top = (await env.DB.prepare("SELECT name, bank FROM slot_banks ORDER BY bank DESC, updated_at ASC LIMIT 10").all()).results;
+    let rank = null;
+    if (user && row) rank = (await env.DB.prepare("SELECT COUNT(*) AS n FROM slot_banks WHERE bank > ?").bind(row.bank).first()).n + 1;
+    return {
+      top, rank,
+      bank: row ? row.bank : SLOT_START,
+      refillAt: row && row.bank <= 0 && row.broke_at ? row.broke_at + SLOT_REFILL_AFTER : 0,
+      now: Date.now(),
+    };
+  }
+  async function slotState(env, user) {
+    if (!user) return json(await slotInfo(env, null, null));
+    const row = await slotRow(env, user);
+    return json(await slotInfo(env, user, row));
+  }
+  async function slotSpin(req, env, ctx, user) {
+    const b = await req.json().catch(() => ({}));
+    const row = await slotRow(env, user);
+    if (row.bank <= 0) return json({ error: "MMR кончился. Калибровка через " + fmt(Math.ceil((row.broke_at + SLOT_REFILL_AFTER - Date.now()) / 1000)) + ".", ...(await slotInfo(env, user, row)) }, 409);
+    const bet = b.bet === "all" ? row.bank : Math.floor(Number(b.bet));
+    if (![25, 50, 100].includes(bet) && b.bet !== "all") return json({ error: "Ставка 25, 50, 100 или ва-банк." }, 400);
+    if (bet > row.bank) return json({ error: "Столько MMR у тебя нет. Ставь меньше или ва-банк." }, 400);
+    const reels = [slotRoll(), slotRoll(), slotRoll()];
+    const [a, c, d] = reels;
+    let win = 0, event = "lose", label = "";
+    if (a === "slark" && c === "slark" && d === "slark") { event = "slark"; win = -row.bank; label = "САНЯ ПИКНУЛ СЛАРКА"; }
+    else if (a === c && c === d) { win = bet * SLOT_PAY[a] - bet; event = a === "wr" ? "jackpot" : "triple"; label = "x" + SLOT_PAY[a]; }
+    else if (a === c || c === d || a === d) { win = bet; event = "pair"; label = "x2"; }
+    else win = -bet;
+    const bank = Math.max(0, row.bank + win);
+    const broke = bank <= 0 ? Date.now() : 0;
+    await env.DB.prepare("UPDATE slot_banks SET bank = ?, broke_at = ?, best = MAX(best, ?), spins = spins + 1, name = ?, updated_at = ? WHERE user_id = ?")
+      .bind(bank, broke, bank, await shotAuthor(env, user), Date.now(), user.id).run();
+    const who = await shotAuthor(env, user);
+    if (event === "slark") {
+      const lost = row.bank;
+      ctx.waitUntil(tgBroadcast(env, pick([
+        "🐟🐟🐟 " + who + " выбил трёх Сларков и потерял " + lost + " MMR. Даже в слотах твой Сларк — минус.",
+        "🐟🐟🐟 САНЯ ПИКНУЛ СЛАРКА! У " + who + " сгорело " + lost + " MMR. Аквадискотека работает и в казино.",
+        "🎰🐟 Три Сларка у " + who + ": −" + lost + " MMR. Санин Сларк стабилен: забирает всё у всех.",
+      ]) + "\n\n🎰 Крутить: " + SITE + "/slots.html").catch(() => {}));
+    } else if (event === "jackpot") {
+      ctx.waitUntil(tgBroadcast(env, pick([
+        "🎰 ДЖЕКПОТ! " + who + " выбил трёх Виндрейнджеров: +" + (bet * 50) + " MMR. Хоть кому-то в этой компании везёт.",
+        "🏹🏹🏹 " + who + " сорвал джекпот: +" + (bet * 50) + " MMR. Саня, учись: вот так выглядит победа.",
+      ]) + "\n\n🎰 Крутить: " + SITE + "/slots.html").catch(() => {}));
+    }
+    const info = await slotInfo(env, user, { bank, broke_at: broke });
+    return json({ ok: true, reels, bet, win, event, label, ...info });
+  }
+
   async function tgWebhook(req, env) {
     if (!env.TG_BOT_TOKEN) return new Response("no bot", { status: 503 });
     if (req.headers.get("x-telegram-bot-api-secret-token") !== (await tgSecret(env))) return new Response("nope", { status: 403 });
@@ -698,6 +775,7 @@ function build() {
           if (path === "/api/game/top") return json(await gameTop(env, user));
           if (path === "/api/shots") return listShots(env, user, url.searchParams.get("sort"));
           if (path === "/api/kick") return json(await kickState(env, ctx, user));
+          if (path === "/api/slots") return slotState(env, user);
           if (path === "/api/petitions") { ctx.waitUntil(flushTelegram(env).catch(() => {})); return listPetitions(env, user); }
         }
         if (req.method === "POST") {
@@ -713,6 +791,7 @@ function build() {
           if (path === "/api/game/brag") return write(req, env, (u) => gameBrag(req, env, u));
           if (path === "/api/shots") return write(req, env, (u) => createShot(req, env, ctx, u));
           if (path === "/api/kick") return write(req, env, (u) => kick(env, ctx, u));
+          if (path === "/api/slots/spin") return write(req, env, (u) => slotSpin(req, env, ctx, u));
           m = path.match(/^\/api\/shots\/(\d+)\/(tomato|report|delete)$/);
           if (m && m[2] === "tomato") return write(req, env, (u) => tomatoShot(env, ctx, u, Number(m[1])));
           if (m && m[2] === "report") return write(req, env, (u) => reportShot(env, url, u, Number(m[1])));

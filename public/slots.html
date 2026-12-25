@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Однорукий Саня — слоты АНТИ САНЯ</title>
+<meta name="description" content="Слоты с Саней: три Виндрейнджера — джекпот, три Сларка — сгорает всё.">
+<meta name="theme-color" content="#12091a">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="slots.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="head">
+    <a class="back" href="./">← АНТИ САНЯ</a>
+    <button class="mute" id="mute" aria-label="Звук">🔇</button>
+  </header>
+  <h1>🎰 ОДНОРУКИЙ <b>САНЯ</b></h1>
+  <div class="bank">
+    <span class="pill">💰 <b id="bank">…</b> MMR</span>
+    <span class="pill" id="rank">🏆 —</span>
+  </div>
+
+  <section class="machine" id="machine">
+    <div class="lights" id="lights"></div>
+    <div class="reels">
+      <div class="reel" data-i="0"><div class="strip"></div></div>
+      <div class="reel" data-i="1"><div class="strip"></div></div>
+      <div class="reel" data-i="2"><div class="strip"></div></div>
+      <div class="payline" id="payline"></div>
+    </div>
+    <button class="lever" id="lever" aria-label="Дёрнуть рычаг"></button>
+  </section>
+
+  <div class="result" id="result" hidden></div>
+
+  <div class="bets" id="bets">
+    <button data-bet="25">25</button><button data-bet="50" class="on">50</button><button data-bet="100">100</button><button data-bet="all">ВА-БАНК</button>
+  </div>
+  <button class="spin" id="spin">🎰 КРУТИТЬ</button>
+  <div class="foot">Тап по кнопке, рычагу или пробел. MMR игрушечный, настоящих денег нет.</div>
+
+  <section class="card">
+    <h2>💰 Выплаты <small>три в центральном ряду</small></h2>
+    <div id="paytable"></div>
+  </section>
+
+  <section class="card">
+    <h2>🏆 Самые богатые на Санином горе</h2>
+    <div id="top"></div>
+  </section>
+</main>
+<div id="notice" class="notice" hidden></div>
+<script src="aqua-music.js" defer></script>
+<script src="slots.js" defer></script>
+</body>
+</html>

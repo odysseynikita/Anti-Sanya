@@ -95,3 +95,15 @@ CREATE TABLE IF NOT EXISTS shot_reports (
   shot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL,
   PRIMARY KEY (shot_id, user_id)
 );
+
+-- Слоты «Однорукий Саня»
+CREATE TABLE IF NOT EXISTS slot_banks (
+  user_id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  bank INTEGER NOT NULL,
+  broke_at INTEGER NOT NULL DEFAULT 0,
+  best INTEGER NOT NULL DEFAULT 0,
+  spins INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS slot_banks_bank ON slot_banks (bank DESC, updated_at);
