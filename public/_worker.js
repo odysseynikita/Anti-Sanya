@@ -620,7 +620,9 @@ function build() {
   // ---------- слоты «Однорукий Саня» ----------
   const SLOT_START = 1000, SLOT_REFILL = 500, SLOT_REFILL_AFTER = 60 * 60 * 1000;
   const SLOT_SYMS = [["wr", 1], ["storm", 3], ["am", 4], ["necro", 4], ["slark", 5], ["wc", 6], ["boot", 8]];
-  const SLOT_PAY = { wr: 50, storm: 20, am: 15, necro: 15, wc: 8, boot: 5 };
+  const SLOT_PAY = { wr: 25, storm: 10, am: 7, necro: 7, wc: 4, boot: 3 };
+  const SLOT_FORCE_TRIPLE = 0.07; // + естественные совпадения ≈ 10% троек
+  const SLOT_TRIPLE_W = [["wr", 1], ["storm", 3], ["am", 4], ["necro", 4], ["slark", 2], ["wc", 6], ["boot", 8]];
   const SLOT_NAMES = { wr: "Виндрейнджера", storm: "Шторма", am: "Антимага", necro: "Некрофоса", slark: "Сларка", wc: "туалета", boot: "сапога" };
   function slotRoll() {
     const total = SLOT_SYMS.reduce((a, s) => a + s[1], 0);
@@ -665,12 +667,19 @@ function build() {
     const bet = b.bet === "all" ? row.bank : Math.floor(Number(b.bet));
     if (![25, 50, 100].includes(bet) && b.bet !== "all") return json({ error: "Ставка 25, 50, 100 или ва-банк." }, 400);
     if (bet > row.bank) return json({ error: "Столько MMR у тебя нет. Ставь меньше или ва-банк." }, 400);
-    const reels = [slotRoll(), slotRoll(), slotRoll()];
+    let reels;
+    const fr = new Uint32Array(2); crypto.getRandomValues(fr);
+    if (fr[0] / 4294967296 < SLOT_FORCE_TRIPLE) {
+      const tot = SLOT_TRIPLE_W.reduce((a, x) => a + x[1], 0);
+      let x = fr[1] % tot, k = "boot";
+      for (const [kk, w] of SLOT_TRIPLE_W) { if (x < w) { k = kk; break; } x -= w; }
+      reels = [k, k, k];
+    } else reels = [slotRoll(), slotRoll(), slotRoll()];
     const [a, c, d] = reels;
     let win = 0, event = "lose", label = "";
     if (a === "slark" && c === "slark" && d === "slark") { event = "slark"; win = -row.bank; label = "САНЯ ПИКНУЛ СЛАРКА"; }
     else if (a === c && c === d) { win = bet * SLOT_PAY[a] - bet; event = a === "wr" ? "jackpot" : "triple"; label = "x" + SLOT_PAY[a]; }
-    else if (a === c || c === d || a === d) { win = bet; event = "pair"; label = "x2"; }
+    else if (a === c || c === d || a === d) { win = Math.round(bet * 0.5); event = "pair"; label = "x1.5"; }
     else win = -bet;
     const bank = Math.max(0, row.bank + win);
     const broke = bank <= 0 ? Date.now() : 0;
@@ -686,8 +695,8 @@ function build() {
       ]) + "\n\n🎰 Крутить: " + SITE + "/slots.html").catch(() => {}));
     } else if (event === "jackpot") {
       ctx.waitUntil(tgBroadcast(env, pick([
-        "🎰 ДЖЕКПОТ! " + who + " выбил трёх Виндрейнджеров: +" + (bet * 50) + " MMR. Хоть кому-то в этой компании везёт.",
-        "🏹🏹🏹 " + who + " сорвал джекпот: +" + (bet * 50) + " MMR. Саня, учись: вот так выглядит победа.",
+        "🎰 ДЖЕКПОТ! " + who + " выбил трёх Виндрейнджеров: +" + (bet * SLOT_PAY.wr) + " MMR. Хоть кому-то в этой компании везёт.",
+        "🏹🏹🏹 " + who + " сорвал джекпот: +" + (bet * SLOT_PAY.wr) + " MMR. Саня, учись: вот так выглядит победа.",
       ]) + "\n\n🎰 Крутить: " + SITE + "/slots.html").catch(() => {}));
     }
     const info = await slotInfo(env, user, { bank, broke_at: broke });

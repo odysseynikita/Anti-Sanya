@@ -25,7 +25,7 @@
     boot: ["🥾 ТРИ САПОГА!", "Пинки окупились."],
   };
   const LOSE = ["Мимо. Как Саня по крипам.", "Ничего. Совсем как у Сани в нетворсе.", "Пусто. Саппорт опять не дал вард.", "Не зашло. «В следующей катке зайдёт»."];
-  const PAIR = ["Пара! Ставка удвоена.", "Два из трёх — уже лучше, чем винрейт Сани.", "Пара. Скромно, но в плюс."];
+  const PAIR = ["Пара! Ставка ×1.5.", "Два из трёх — уже лучше, чем винрейт Сани.", "Пара. Скромно, но в плюс."];
 
   let bet = "50", st = null, busy = false, timer = 0, offset = 0;
 
@@ -41,10 +41,10 @@
   $("#lights").innerHTML = "<i></i>".repeat(10);
 
   // таблица выплат
-  const PT = [["wr", "Виндрейнджер — джекпот", "×50"], ["storm", "Шторм Спирит", "×20"], ["am", "Антимаг", "×15"], ["necro", "Некрофос — ТОП-1 НЕКР", "×15"], ["wc", "Туалет Герасима", "×8"], ["boot", "Сапог", "×5"]];
+  const PT = [["wr", "Виндрейнджер — джекпот", "×25"], ["storm", "Шторм Спирит", "×10"], ["am", "Антимаг", "×7"], ["necro", "Некрофос — ТОП-1 НЕКР", "×7"], ["wc", "Туалет Герасима", "×4"], ["boot", "Сапог", "×3"]];
   const icon = (k) => SYMS[k].emoji ? "<span>" + SYMS[k].emoji + "</span>" : '<img src="' + SYMS[k].img + '" alt="">';
   $("#paytable").innerHTML = PT.map(([k, n, x]) => '<div class="pay"><div class="ic">' + icon(k).repeat(3) + '</div><div class="nm">' + n + '</div><div class="x">' + x + "</div></div>").join("") +
-    '<div class="pay"><div class="nm">Любые 2 одинаковых</div><div class="x">×2</div></div>' +
+    '<div class="pay"><div class="nm">Любые 2 одинаковых</div><div class="x">×1.5</div></div>' +
     '<div class="pay bad"><div class="ic">' + icon("slark").repeat(3) + '</div><div class="nm"><b>САНЯ ПИКНУЛ СЛАРКА</b> — сгорает весь банк</div><div class="x">−всё</div></div>';
 
   async function api(path, body) {
@@ -148,7 +148,7 @@
       coins(r.event === "jackpot" ? 40 : 18); fanfare(true);
     } else if (r.event === "pair") {
       box.className = "result win"; m.classList.add("win");
-      box.innerHTML = "✨ ПАРА!<small>+" + fmtN(r.bet * 2) + " MMR. " + esc(pick(PAIR)) + "</small>";
+      box.innerHTML = "✨ ПАРА!<small>+" + fmtN(r.win + r.bet) + " MMR. " + esc(pick(PAIR)) + "</small>";
       coins(6); beep(784, 0.12);
     } else {
       box.className = "result lose";
